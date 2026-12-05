@@ -1,19 +1,34 @@
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, Layer } from 'effect'
+import { Effect, Layer, Schema } from 'effect'
 import type { Prompt } from 'effect/ai'
+import { citationMarker } from '#domain/Citations'
 import { LanguageModelError, ToolStepLimitExceeded } from '#domain/Errors'
 import { ScriptedLanguageModel, ScriptedPrompts, type ScriptedTurn } from '../ai/ScriptedLanguageModel.ts'
 import { DocumentStore } from '../documents/DocumentStore.ts'
-import { ChatAgent, MAX_TOOL_STEPS } from './ChatAgent.ts'
+import { Retriever } from '../retrieval/Retriever.ts'
+import { ChatAgent, MAX_PAGES_PER_READ, MAX_TOOL_STEPS } from './ChatAgent.ts'
 
+// Ids follow DocumentStore.layerMemory: doc-1, doc-2, … in this order.
 const documents = [
-  { filename: '09.1 AF Ekalunds Industriområde.pdf', pages: ['Anbud ska vara inlämnat senast 2025-06-02.'] },
-  { filename: '13.3 PM Geoteknik.pdf', pages: ['Lera och silt.'] },
+  {
+    filename: '13.7 Sysselsättningskrav.pdf',
+    pages: [
+      'Leverantören ska under avtalsperioden erbjuda tjänst för 1 person i visstidsanställning.',
+      'Rapportering av sysselsättningskrav sker kvartalsvis.',
+    ],
+  },
+  { filename: '10.1 - Ej prissatt mängdbeskrivning Mark och VA.pdf', pages: ['Schakt 120 m3.'] },
+  { filename: '10.1 - Ej prissatt mängdbeskrivning Mark och VA rev. 2025-05-13.pdf', pages: ['Schakt 140 m3.'] },
+  {
+    filename: 'AF 09.1 Administrativa föreskrifter.pdf',
+    pages: Array.from({ length: 20 }, (_, i) => `AF sida ${i + 1}`),
+  },
 ]
 
 const testLayer = (script: ReadonlyArray<ScriptedTurn>) =>
   ChatAgent.layer.pipe(
     Layer.provideMerge(ScriptedLanguageModel.layer(script)),
+    Layer.provide(Retriever.layerMemory),
     Layer.provideMerge(DocumentStore.layerMemory({ documents })),
   )
 
@@ -22,37 +37,82 @@ const toolResults = (prompt: Prompt.Prompt | undefined) =>
     message.role === 'tool' ? message.content.filter((part) => part.type === 'tool-result') : [],
   )
 
+const decodePagesRead = Schema.decodeUnknownSync(
+  Schema.Struct({ pages: Schema.Array(Schema.Struct({ page: Schema.Number })) }),
+)
+
 const ask = (message: string) => ChatAgent.use((agent) => agent.answer({ message, history: [] }))
 
 describe('ChatAgent', () => {
-  it.effect('lists the documents by their real ids in the system prompt', () =>
+  it.effect('lists documents with page counts and marks superseded revisions', () =>
     Effect.gen(function* () {
-      const answer = yield* ask('Vilka dokument finns?')
+      yield* ask('Vilka dokument finns?')
       const [prompt] = yield* ScriptedPrompts
-
-      assert.strictEqual(answer, 'Två dokument.')
-      const system = prompt?.content[0]
-      assert.strictEqual(system?.role, 'system')
-      assert.include(String(system?.content), 'doc-1: 09.1 AF Ekalunds Industriområde.pdf')
-      assert.include(String(system?.content), 'doc-2: 13.3 PM Geoteknik.pdf')
-    }).pipe(Effect.provide(testLayer([{ text: 'Två dokument.' }]))),
+      const system = String(prompt?.content[0]?.content)
+      assert.include(system, 'doc-1: 13.7 Sysselsättningskrav.pdf (2 pages)')
+      assert.include(system, 'doc-2: 10.1 - Ej prissatt mängdbeskrivning Mark och VA.pdf (1 pages, SUPERSEDED')
+      assert.include(
+        system,
+        'doc-3: 10.1 - Ej prissatt mängdbeskrivning Mark och VA rev. 2025-05-13.pdf (1 pages, revised 2025-05-13)',
+      )
+    }).pipe(Effect.provide(testLayer([{ text: 'Fyra dokument.' }]))),
   )
 
-  it.effect('reads a document through the tool and answers from it', () =>
+  it.effect('searches, then cites the pages it found', () =>
     Effect.gen(function* () {
-      const answer = yield* ask('När är sista anbudsdag?')
+      const answer = yield* ask('Vilka sysselsättningskrav finns?')
       const prompts = yield* ScriptedPrompts
 
-      assert.strictEqual(answer, 'Sista anbudsdag är 2025-06-02.')
-      assert.strictEqual(prompts.length, 2)
-      const [result] = toolResults(prompts[1])
-      assert.strictEqual(result?.isFailure, false)
-      assert.strictEqual(result?.result, '--- Sida 1 ---\nAnbud ska vara inlämnat senast 2025-06-02.')
+      const [search] = toolResults(prompts[1])
+      assert.strictEqual(search?.name, 'search_documents')
+      assert.deepInclude(search?.result as object, {
+        results: [
+          {
+            documentId: 'doc-1',
+            filename: '13.7 Sysselsättningskrav.pdf',
+            page: 2,
+            isLatest: true,
+            text: 'Rapportering av sysselsättningskrav sker kvartalsvis.',
+          },
+        ],
+      })
+      assert.deepStrictEqual(answer, {
+        text: 'Rapportering sker kvartalsvis [1].',
+        citations: [{ n: 1, documentId: 'doc-1', filename: '13.7 Sysselsättningskrav.pdf', page: 2 }],
+      })
     }).pipe(
       Effect.provide(
         testLayer([
-          { toolCalls: [{ name: 'read_document', params: { document_id: 'doc-1' } }] },
-          { text: 'Sista anbudsdag är 2025-06-02.' },
+          { toolCalls: [{ name: 'search_documents', params: { query: 'sysselsättningskrav' } }] },
+          { text: `Rapportering sker kvartalsvis ${citationMarker('doc-1', 2)}.` },
+        ]),
+      ),
+    ),
+  )
+
+  it.effect('drops citations of pages no tool returned', () =>
+    Effect.gen(function* () {
+      const answer = yield* ask('Vad gäller?')
+      assert.deepStrictEqual(answer, { text: 'Heltidstjänst krävs.', citations: [] })
+    }).pipe(Effect.provide(testLayer([{ text: `Heltidstjänst krävs ${citationMarker('doc-1', 1)}.` }]))),
+  )
+
+  it.effect(`reads at most ${MAX_PAGES_PER_READ} pages per call, and those pages can be cited`, () =>
+    Effect.gen(function* () {
+      const answer = yield* ask('Vad står i AF?')
+      const prompts = yield* ScriptedPrompts
+      const [read] = toolResults(prompts[1])
+      const pages = decodePagesRead(read?.result).pages.map((p) => p.page)
+      assert.deepStrictEqual(pages, [3, 4, 5, 6, 7, 8])
+      assert.deepStrictEqual(
+        answer.citations.map((c) => c.page),
+        [8],
+      )
+    }).pipe(
+      Effect.provide(
+        testLayer([
+          { toolCalls: [{ name: 'read_pages', params: { document_id: 'doc-4', first_page: 3, last_page: 20 } }] },
+          { text: `Se AF ${citationMarker('doc-4', 8)} och ${citationMarker('doc-4', 9)}.` },
         ]),
       ),
     ),
@@ -62,15 +122,14 @@ describe('ChatAgent', () => {
     Effect.gen(function* () {
       const answer = yield* ask('Läs dokument 7')
       const prompts = yield* ScriptedPrompts
-
-      assert.strictEqual(answer, 'Det dokumentet finns inte.')
       const [result] = toolResults(prompts[1])
       assert.strictEqual(result?.isFailure, true)
       assert.deepInclude(result?.result as object, { _tag: 'DocumentNotFound', documentId: '7' })
+      assert.strictEqual(answer.text, 'Det dokumentet finns inte.')
     }).pipe(
       Effect.provide(
         testLayer([
-          { toolCalls: [{ name: 'read_document', params: { document_id: '7' } }] },
+          { toolCalls: [{ name: 'read_pages', params: { document_id: '7', first_page: 1, last_page: 1 } }] },
           { text: 'Det dokumentet finns inte.' },
         ]),
       ),
@@ -98,13 +157,13 @@ describe('ChatAgent', () => {
 
   it.effect(`gives up after ${MAX_TOOL_STEPS} tool steps`, () =>
     Effect.gen(function* () {
-      const error = yield* Effect.flip(ask('Läs allt'))
+      const error = yield* Effect.flip(ask('Sök allt'))
       assert.deepStrictEqual(error, new ToolStepLimitExceeded({ steps: MAX_TOOL_STEPS }))
     }).pipe(
       Effect.provide(
         testLayer(
           Array.from({ length: MAX_TOOL_STEPS }, () => ({
-            toolCalls: [{ name: 'read_document', params: { document_id: 'doc-2' } }],
+            toolCalls: [{ name: 'search_documents', params: { query: 'schakt' } }],
           })),
         ),
       ),

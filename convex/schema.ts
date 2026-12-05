@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
+import { citation } from './validators.ts'
 
 /** Must match the embedding model's output size (src/server/ai/Embeddings.ts). */
 export const EMBEDDING_DIMENSIONS = 1536
@@ -44,6 +45,16 @@ export default defineSchema({
       filterFields: ['jobId', 'documentId'],
     })
     .searchIndex('by_text', { searchField: 'text', filterFields: ['jobId', 'documentId'] }),
+
+  /** A conversation about the documents of one ingest job (removed with the job). */
+  threads: defineTable({ jobId: v.id('ingestJobs') }).index('by_job', ['jobId']),
+
+  messages: defineTable({
+    threadId: v.id('threads'),
+    role: v.union(v.literal('user'), v.literal('assistant')),
+    content: v.string(),
+    citations: v.array(citation),
+  }).index('by_thread', ['threadId']),
 
   /** One "Process FFU" run. The newest job is the current one; starting a job replaces all documents. */
   ingestJobs: defineTable({ total: v.number() }),

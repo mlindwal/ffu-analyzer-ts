@@ -14,6 +14,7 @@ import { Effect, Option, Schema } from 'effect'
 import type { PageText } from '#domain/Chunking'
 import type { DocumentSummary } from '#domain/Document'
 import { type FfuDocumentRef, IsoDate, latestRevisions } from '#domain/FfuDocument'
+import { fuseRankings, type SearchHit } from '#domain/Retrieval'
 import type { Doc, Id } from '../../../convex/_generated/dataModel.js'
 import type { QueryCtx as ConvexQueryCtx } from '../../../convex/_generated/server.js'
 import { MutationCtx, QueryCtx } from '../convex/ConvexCtx.ts'
@@ -34,36 +35,105 @@ const toRef = (doc: Doc<'documents'>): FfuDocumentRef => ({
   revisedOn: Option.getOrNull(decodeIsoDate(doc.revisedOn)),
 })
 
+/** The current job's documents with their `isLatest` flag, sorted by filename. */
+const currentDocuments = (ctx: ConvexQueryCtx) =>
+  Effect.gen(function* () {
+    const job = yield* currentJob(ctx)
+    if (job === null) return { job, documents: [] }
+    const docs = yield* Effect.promise(() =>
+      ctx.db
+        .query('documents')
+        .withIndex('by_job', (q) => q.eq('jobId', job._id))
+        .collect(),
+    )
+    const latest = new Set(latestRevisions(docs.map(toRef)).map((ref) => ref.filename))
+    const documents = docs
+      .map(
+        (doc): DocumentSummary => ({
+          id: doc._id,
+          pageCount: doc.pageCount,
+          isLatest: latest.has(doc.filename),
+          ...toRef(doc),
+        }),
+      )
+      .sort((a, b) => a.filename.localeCompare(b.filename, 'sv', { numeric: true }))
+    return { job, documents }
+  })
+
 export const listDocuments: Effect.Effect<ReadonlyArray<DocumentSummary>, never, QueryCtx> = Effect.gen(function* () {
   const ctx = yield* QueryCtx
-  const job = yield* currentJob(ctx)
-  if (job === null) return []
-  const docs = yield* Effect.promise(() =>
-    ctx.db
-      .query('documents')
-      .withIndex('by_job', (q) => q.eq('jobId', job._id))
-      .collect(),
-  )
-  const latest = new Set(latestRevisions(docs.map(toRef)).map((ref) => ref.filename))
-  return docs
-    .map((doc) => ({ id: doc._id, pageCount: doc.pageCount, isLatest: latest.has(doc.filename), ...toRef(doc) }))
-    .sort((a, b) => a.filename.localeCompare(b.filename, 'sv', { numeric: true }))
+  return (yield* currentDocuments(ctx)).documents
 })
 
-/** Pages of a document in the current job, or null when `documentId` is not one. */
-export const findPages = Effect.fn('DocumentQueries.findPages')(function* (documentId: string) {
+export const currentJobId: Effect.Effect<Id<'ingestJobs'> | null, never, QueryCtx> = Effect.gen(function* () {
   const ctx = yield* QueryCtx
-  const id = ctx.db.normalizeId('documents', documentId)
+  return (yield* currentJob(ctx))?._id ?? null
+})
+
+/** Chunks fetched per search list before fusion. */
+export const SEARCH_CANDIDATES = 24
+
+/**
+ * Hybrid search: fuses the action's vector hits (best first) with a full-text search
+ * over the current job's chunks, and returns the top `limit` as page-level hits.
+ */
+export const searchChunks = Effect.fn('DocumentQueries.searchChunks')(function* (input: {
+  readonly query: string
+  readonly vectorHits: ReadonlyArray<Id<'chunks'>>
+  readonly limit: number
+}) {
+  const ctx = yield* QueryCtx
+  const { job, documents } = yield* currentDocuments(ctx)
+  if (job === null) return []
+  const keywordHits = yield* Effect.promise(() =>
+    ctx.db
+      .query('chunks')
+      .withSearchIndex('by_text', (q) => q.search('text', input.query).eq('jobId', job._id))
+      .take(SEARCH_CANDIDATES),
+  )
+  const byId = new Map(documents.map((doc) => [doc.id, doc]))
+  const ranked = fuseRankings([input.vectorHits, keywordHits.map((chunk) => chunk._id)])
+  const hits: Array<SearchHit> = []
+  for (const chunkId of ranked) {
+    if (hits.length >= input.limit) break
+    const chunk = yield* Effect.promise(() => ctx.db.get(chunkId))
+    const doc = chunk === null ? undefined : byId.get(chunk.documentId)
+    if (chunk === null || doc === undefined) continue
+    hits.push({
+      documentId: doc.id,
+      filename: doc.filename,
+      page: chunk.page,
+      isLatest: doc.isLatest,
+      text: chunk.text,
+    })
+  }
+  return hits
+})
+
+/** Pages `first..last` of a document in the current job, or null when `documentId` is not one. */
+export const findPages = Effect.fn('DocumentQueries.findPages')(function* (input: {
+  readonly documentId: string
+  readonly first: number
+  readonly last: number
+}) {
+  const ctx = yield* QueryCtx
+  const id = ctx.db.normalizeId('documents', input.documentId)
   const job = yield* currentJob(ctx)
   const doc = id === null ? null : yield* Effect.promise(() => ctx.db.get(id))
   if (doc === null || job === null || doc.jobId !== job._id) return null
   const pages = yield* Effect.promise(() =>
     ctx.db
       .query('pages')
-      .withIndex('by_document_page', (q) => q.eq('documentId', doc._id))
+      .withIndex('by_document_page', (q) =>
+        q.eq('documentId', doc._id).gte('page', input.first).lte('page', input.last),
+      )
       .collect(),
   )
-  return pages.map(({ page, text }): PageText => ({ page, text }))
+  return {
+    filename: doc.filename,
+    pageCount: doc.pageCount,
+    pages: pages.map(({ page, text }): PageText => ({ page, text })),
+  }
 })
 
 /** `FfuDocumentRef` as stored: the revision date is a plain string in Convex. */

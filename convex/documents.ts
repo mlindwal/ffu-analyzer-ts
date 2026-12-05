@@ -4,10 +4,12 @@ import {
   addChunks as addChunksProgram,
   addPages as addPagesProgram,
   createDocument as createDocumentProgram,
+  currentJobId as currentJobIdProgram,
   deleteDocumentBatch as deleteDocumentBatchProgram,
   findPages as findPagesProgram,
   generateUploadUrl as generateUploadUrlProgram,
   listDocuments,
+  searchChunks,
 } from '#server/documents/DocumentQueries'
 import { internalMutation, internalQuery, mutation, query } from './_generated/server.js'
 import { embeddedChunk, ffuDocumentRef, pageText } from './validators.ts'
@@ -23,8 +25,18 @@ export const generateUploadUrl = mutation({
 })
 
 export const findPages = internalQuery({
-  args: { documentId: v.string() },
-  handler: (ctx, { documentId }) => runQuery(ctx, findPagesProgram(documentId)),
+  args: { documentId: v.string(), first: v.number(), last: v.number() },
+  handler: (ctx, input) => runQuery(ctx, findPagesProgram(input)),
+})
+
+export const currentJobId = internalQuery({
+  args: {},
+  handler: (ctx) => runQuery(ctx, currentJobIdProgram),
+})
+
+export const search = internalQuery({
+  args: { query: v.string(), vectorHits: v.array(v.id('chunks')), limit: v.number() },
+  handler: (ctx, input) => runQuery(ctx, searchChunks(input)),
 })
 
 export const create = internalMutation({

@@ -24,6 +24,12 @@ export class LanguageModelError extends Schema.TaggedError<LanguageModelError>()
   message: Schema.String,
 }) {}
 
+export class ThreadNotFound extends Schema.TaggedError<ThreadNotFound>()('ThreadNotFound', {
+  threadId: Schema.String,
+}) {}
+
+export class NoDocuments extends Schema.TaggedError<NoDocuments>()('NoDocuments', {}) {}
+
 export class EmbeddingError extends Schema.TaggedError<EmbeddingError>()('EmbeddingError', {
   message: Schema.String,
 }) {}
@@ -42,6 +48,8 @@ export const AppError = Schema.Union([
   PdfExtractionError,
   LanguageModelError,
   EmbeddingError,
+  ThreadNotFound,
+  NoDocuments,
   ToolStepLimitExceeded,
   InternalError,
 ])
@@ -58,6 +66,10 @@ export const describeAppError = (error: AppError): string => {
       return `Could not read ${error.filename}: ${error.message}`
     case 'LanguageModelError':
       return `The language model request failed: ${error.message}`
+    case 'ThreadNotFound':
+      return 'This conversation belongs to documents that have been replaced. Start a new one.'
+    case 'NoDocuments':
+      return 'No FFU has been processed yet. Choose its PDF files first.'
     case 'EmbeddingError':
       return `Indexing the text failed: ${error.message}`
     case 'ToolStepLimitExceeded':

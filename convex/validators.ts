@@ -24,3 +24,10 @@ export const ingestFileStatus = v.union(
   v.literal('done'),
   v.literal('failed'),
 )
+
+export const citation = v.object({
+  n: v.number(),
+  documentId: v.string(),
+  filename: v.string(),
+  page: v.number(),
+})

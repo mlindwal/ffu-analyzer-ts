@@ -102,6 +102,8 @@ rules: `tsconfig.json` (Node, no DOM), `src/web/tsconfig.json` (DOM, no Node), `
   hides older data at once and `ingestJobs.cleanupStale` deletes it in batches. Keep that invariant.
 - Actions call mutations through `withWriteRetry` (`src/server/convex/writeRetry.ts`): parallel ingest
   exceeds the deployment's write rate, and Convex rejects instead of queueing. Keep batches small.
+- An internal mutation called from an action returns refusals as data (`{ ok: false, reason }`) and the
+  action-side service turns them into `AppError`s: a failing mutation reaches the action as an untyped throw.
 - Logs: `Effect.log*` shows up in `npx convex logs` (the runner provides each invocation's console).
 - `npx convex dev` reloads on changes under `convex/`; after editing only `src/server`, touch an endpoint
   file if the running deployment still behaves like the old code.
@@ -128,6 +130,7 @@ Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_compositi
 - Tests never touch the network or a real Convex deployment. Fakes available:
   `DocumentStore.layerMemory` (+ `DocumentStoreMemory`), `IngestJobs.layerMemory` (+ `IngestJobsMemory`),
   `PdfText.layerTest` (pages split on `\f`), `Embeddings.layerTest()` (bag-of-words vectors),
+  `Retriever.layerMemory` (word overlap over `DocumentStore.layerMemory`), `ChatThreads.layerMemory`,
   `ScriptedLanguageModel.layer([...turns])` (records prompts in `ScriptedPrompts`),
   `Convex.layerTest({ 'chat:ask': … })` for the browser. Retries and backoff: fork, then `TestClock.adjust`.
 - Compare failures with `Effect.flip` + `deepStrictEqual`, not whole `Exit`s (those carry stack annotations).

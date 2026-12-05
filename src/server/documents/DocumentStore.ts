@@ -10,7 +10,7 @@ import { Context, Effect, Layer, Option } from 'effect'
 import type { Chunk, PageText } from '#domain/Chunking'
 import type { DocumentSummary } from '#domain/Document'
 import { DocumentNotFound, UploadNotFound } from '#domain/Errors'
-import { type FfuDocumentRef, latestRevisions } from '#domain/FfuDocument'
+import { type FfuDocumentRef, latestRevisions, parseFilename } from '#domain/FfuDocument'
 import { api, internal } from '../../../convex/_generated/api.js'
 import type { Id } from '../../../convex/_generated/dataModel.js'
 import type { Vector } from '../ai/Embeddings.ts'
@@ -32,9 +32,17 @@ const PAGE_BATCH = 50
 /** ~12 KB of embedding per chunk: small batches keep each mutation well under the write rate. */
 const CHUNK_BATCH = 20
 
-/** The full text of a document as the model reads it, with page markers it can cite. */
-export const formatPages = (pages: ReadonlyArray<PageText>): string =>
-  pages.map(({ page, text }) => `--- Sida ${page} ---\n${text}`).join('\n\n')
+export interface PageRange {
+  readonly documentId: string
+  readonly first: number
+  readonly last: number
+}
+
+export interface DocumentPages {
+  readonly filename: string
+  readonly pageCount: number
+  readonly pages: ReadonlyArray<PageText>
+}
 
 const batchesOf = <A>(items: ReadonlyArray<A>, size: number): Array<ReadonlyArray<A>> =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size))
@@ -43,8 +51,8 @@ export class DocumentStore extends Context.Service<
   DocumentStore,
   {
     readonly list: Effect.Effect<ReadonlyArray<DocumentSummary>>
-    /** Full text of a document with page markers. `documentId` is untrusted (it may come from the model). */
-    readText(documentId: string): Effect.Effect<string, DocumentNotFound>
+    /** Pages `first..last` of a document. `documentId` is untrusted (it may come from the model). */
+    readPages(range: PageRange): Effect.Effect<DocumentPages, DocumentNotFound>
     readUpload(storageId: StorageId): Effect.Effect<Uint8Array, UploadNotFound>
     deleteUpload(storageId: StorageId): Effect.Effect<void>
     /**
@@ -90,12 +98,12 @@ export class DocumentStore extends Context.Service<
       return DocumentStore.of({
         list: Effect.promise((): Promise<ReadonlyArray<DocumentSummary>> => ctx.runQuery(api.documents.list, {})),
 
-        readText: Effect.fn('DocumentStore.readText')(function* (documentId) {
-          const pages = yield* Effect.promise(
-            (): Promise<ReadonlyArray<PageText> | null> => ctx.runQuery(internal.documents.findPages, { documentId }),
+        readPages: Effect.fn('DocumentStore.readPages')(function* (range) {
+          const found = yield* Effect.promise(
+            (): Promise<DocumentPages | null> => ctx.runQuery(internal.documents.findPages, { ...range }),
           )
-          if (pages === null) return yield* new DocumentNotFound({ documentId })
-          return formatPages(pages)
+          if (found === null) return yield* new DocumentNotFound({ documentId: range.documentId })
+          return found
         }),
 
         readUpload: Effect.fn('DocumentStore.readUpload')(function* (storageId) {
@@ -138,9 +146,13 @@ export class DocumentStore extends Context.Service<
         const memory = yield* DocumentStoreMemory
         return DocumentStore.of({
           list: Effect.sync(() => memory.summaries()),
-          readText: (documentId) =>
+          readPages: ({ documentId, first, last }) =>
             Effect.fromNullishOr(memory.documents.find((doc) => doc.id === documentId)).pipe(
-              Effect.map((doc) => formatPages(doc.pages)),
+              Effect.map((doc) => ({
+                filename: doc.ref.filename,
+                pageCount: doc.pages.length,
+                pages: doc.pages.filter((p) => p.page >= first && p.page <= last),
+              })),
               Effect.mapError(() => new DocumentNotFound({ documentId })),
             ),
           readUpload: (storageId) =>
@@ -175,7 +187,7 @@ class MemoryState {
     for (const { filename, pages } of options.documents ?? []) {
       this.add({
         jobId: this.currentJob,
-        ref: { filename, kind: 'other', code: null, title: filename, revisedOn: null },
+        ref: parseFilename(filename),
         pages: pages.map((text, i) => ({ page: i + 1, text })),
         chunks: [],
       })

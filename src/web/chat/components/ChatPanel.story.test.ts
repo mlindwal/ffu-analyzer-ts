@@ -4,54 +4,59 @@ import { Story } from 'effect/ui/testing'
 import { AskQuestion, ChatPanelMessage, ChatPanelNoDeps } from './ChatPanel.ts'
 
 describe('ChatPanel', () => {
-  it.effect('asks with the earlier turns as history and shows the answer', () =>
+  it.effect('starts a thread with the first question and keeps asking in it', () =>
     Effect.gen(function* () {
       const s = yield* Story.make(ChatPanelNoDeps, {})
-      s.given((model) => ({
-        ...model,
-        turns: [
-          { role: 'user', content: 'Vad är sista anbudsdag?' },
-          { role: 'assistant', content: '2025-06-02.' },
-        ],
-      }))
-
-      s.send(ChatPanelMessage.UpdatedDraft({ draft: '  Och vitesbeloppet? ' }))
+      s.send(ChatPanelMessage.UpdatedDraft({ draft: '  Vad är sista anbudsdag? ' }))
         .send(ChatPanelMessage.SubmittedQuestion())
-        .expectExact(AskQuestion)
-      assert.deepStrictEqual(s.pending[0]?.command.args, {
-        message: 'Och vitesbeloppet?',
-        history: [
-          { role: 'user', content: 'Vad är sista anbudsdag?' },
-          { role: 'assistant', content: '2025-06-02.' },
-        ],
-      })
+        .expectExact(AskQuestion.make({ threadId: null, message: 'Vad är sista anbudsdag?' }))
       assert.strictEqual(s.model.draft, '')
-      assert.strictEqual(s.model.turns.at(-1)?.content, 'Och vitesbeloppet?')
+      assert.strictEqual(s.model.asking, 'Vad är sista anbudsdag?')
 
-      s.resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ answer: '5 000 kr per dag.' }))
-      assert.deepStrictEqual(s.model.turns.at(-1), { role: 'assistant', content: '5 000 kr per dag.' })
+      s.resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
+      assert.deepStrictEqual(s.model, { draft: '', threadId: 'thread-1', asking: null, error: null })
+
+      s.loaded('messages', [])
+        .send(ChatPanelMessage.UpdatedDraft({ draft: 'Och vitet?' }))
+        .send(ChatPanelMessage.SubmittedQuestion())
+        .expectExact(AskQuestion.make({ threadId: 'thread-1', message: 'Och vitet?' }))
+        .resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
     }),
   )
 
-  it.effect('ignores an empty question', () =>
+  it.effect('ignores empty questions and questions while one is being answered', () =>
     Effect.gen(function* () {
       const s = yield* Story.make(ChatPanelNoDeps, {})
       s.send(ChatPanelMessage.UpdatedDraft({ draft: '   ' })).send(ChatPanelMessage.SubmittedQuestion())
       assert.lengthOf(s.pending, 0)
-      assert.lengthOf(s.model.turns, 0)
+
+      s.given((model) => ({ ...model, asking: 'Första frågan', draft: 'Andra' })).send(
+        ChatPanelMessage.SubmittedQuestion(),
+      )
+      assert.lengthOf(s.pending, 0)
     }),
   )
 
-  it.effect('puts a failed question back in the input and shows why', () =>
+  it.effect('puts a failed question back and leaves a replaced thread', () =>
     Effect.gen(function* () {
       const s = yield* Story.make(ChatPanelNoDeps, {})
-      s.send(ChatPanelMessage.UpdatedDraft({ draft: 'Vem är beställare?' }))
+      s.given((model) => ({ ...model, threadId: 'thread-1', draft: 'Hej' }), { messages: [] })
         .send(ChatPanelMessage.SubmittedQuestion())
-        .resolve(AskQuestion, ChatPanelMessage.FailedAsk({ question: 'Vem är beställare?', reason: 'Rate limited' }))
+        .resolve(
+          AskQuestion,
+          ChatPanelMessage.FailedAsk({ question: 'Hej', reason: 'Start a new one.', threadGone: true }),
+        )
+      assert.deepStrictEqual(s.model, { draft: 'Hej', threadId: null, asking: null, error: 'Start a new one.' })
+    }),
+  )
 
-      assert.strictEqual(s.model.draft, 'Vem är beställare?')
-      assert.strictEqual(s.model.error, 'Rate limited')
-      assert.lengthOf(s.model.turns, 0)
+  it.effect('starts over on New conversation', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(ChatPanelNoDeps, {})
+      s.given((model) => ({ ...model, threadId: 'thread-1', error: 'old' }), { messages: [] }).send(
+        ChatPanelMessage.ClickedNewConversation(),
+      )
+      assert.deepStrictEqual(s.model, { draft: '', threadId: null, asking: null, error: null })
     }),
   )
 })

@@ -133,3 +133,32 @@ button:disabled,
   grid-template-columns: 1fr auto;
   gap: 8px;
 }
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chat-header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--accent);
+}
+
+.sources {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.85em;
+  white-space: normal;
+}
+
+.sources .ref {
+  font-weight: 600;
+}

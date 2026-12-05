@@ -25,7 +25,7 @@ measures it. Quality over breadth: if time runs short, cut from the bottom of ea
 - [x] LEGACY lists removed
 - [x] Verified end-to-end locally: `npx convex run chat:ask` answers via a `read_document` tool call
 
-Known gaps carried forward: no streaming; chat history lives only in the browser.
+Known gaps carried forward: no streaming.
 
 ## Phase 2: Ingestion ✅
 
@@ -40,11 +40,20 @@ Verified on the real FFU (local deployment): 28/28 files, 566 pages, 710 chunks;
 
 The chat agent still reads whole documents (`read_document`); retrieval over `chunks` is Phase 3.
 
-## Phase 3: Retrieval and grounded chat
+## Phase 3: Retrieval and grounded chat ✅
 
-- [ ] `Retriever`: vector search over latest revisions (+ keyword merge), include KFU change memos
-- [ ] Tools: `search_documents`, `read_pages`; Schema-validated citations `{ documentId, page, quote }`
-- [ ] Persist threads/messages; streaming if time allows
+- [x] `Retriever`: hybrid search, Convex vector search fused with full-text search (reciprocal rank fusion,
+      `src/domain/Retrieval.ts`) over the current job's chunks; hits carry `isLatest`
+- [x] Tools `search_documents` and `read_pages` (≤ 6 pages per call) replace whole-document reads; the
+      system prompt lists documents with page counts, revision dates and superseded flags, and points at KFU memos
+- [x] Citations: the model writes `[[documentId:page]]`; `resolveCitations` keeps only pages a tool returned
+      in this conversation (derived from the transcript) and numbers them `[n]` with a source list
+- [x] Threads and messages persisted server-side (`threads`, `messages`, scoped to the ingest job); history is
+      read on the server, a failed answer removes its question again
+- [ ] Streaming (deferred: answers arrive whole, the question shows immediately)
+
+Verified on the real FFU: answers cite AF, 13.7 and the KFU memos per page; asked whether 10.1's
+excavation quantities changed, the agent compared old and revised pages and the change memo.
 
 ## Phase 4: UI
 

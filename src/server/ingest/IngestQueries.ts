@@ -101,6 +101,24 @@ export const cleanupStaleBatch: Effect.Effect<boolean, never, MutationCtx> = Eff
     return true
   }
 
+  const thread = yield* Effect.promise(() =>
+    ctx.db
+      .query('threads')
+      .withIndex('by_job', (q) => q.eq('jobId', stale._id))
+      .first(),
+  )
+  if (thread !== null) {
+    const messages = yield* Effect.promise(() =>
+      ctx.db
+        .query('messages')
+        .withIndex('by_thread', (q) => q.eq('threadId', thread._id))
+        .take(DELETE_BATCH),
+    )
+    yield* Effect.forEach(messages, (m) => Effect.promise(() => ctx.db.delete(m._id)), { discard: true })
+    if (messages.length === 0) yield* Effect.promise(() => ctx.db.delete(thread._id))
+    return true
+  }
+
   const files = yield* Effect.promise(() =>
     ctx.db
       .query('ingestFiles')

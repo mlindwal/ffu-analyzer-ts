@@ -11,8 +11,24 @@ describe('App', () => {
       const s = yield* Story.make(App, {})
       s.send(AppMessage.OpenedSource({ source }))
       assert.deepStrictEqual(s.model.viewing, source)
+      // Closing animates first; the viewer stays until the animation is over.
       s.send(AppMessage.ClosedViewer())
-      assert.isNull(s.model.viewing)
+      assert.deepStrictEqual(s.model, { viewing: source, closing: true })
+      assert.deepStrictEqual(s.subscriptions, ['closing-viewer'])
+      s.subscription('closing-viewer', AppMessage.FinishedClosingViewer())
+      assert.deepStrictEqual(s.model, { viewing: null, closing: false })
+      assert.deepStrictEqual(s.subscriptions, [])
+    }),
+  )
+
+  it.effect('reopens a viewer that is still closing', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(App, {})
+      s.send(AppMessage.OpenedSource({ source })).send(AppMessage.ClosedViewer())
+      const next = { ...source, page: 5 }
+      s.send(AppMessage.OpenedSource({ source: next }))
+      assert.deepStrictEqual(s.model, { viewing: next, closing: false })
+      assert.deepStrictEqual(s.subscriptions, [])
     }),
   )
 })

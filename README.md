@@ -1,14 +1,63 @@
 # FFU Analyzer
 
-You should already have received:
+Ask grounded questions about a Swedish tender package (förfrågningsunderlag) and get answers that cite
+the exact page, one click away from the PDF.
 
-- the assignment brief by email
-- your personal OpenAI API key
-- a zipped FFU document set
+**Live:** https://ffu-analyzer.marcus-7d8.workers.dev · backend on Convex (EU), frontend on Cloudflare.
 
-Requirements: Node 24+.
+## What I built, why, and what's next
 
-## Getting Started
+### What I built
+
+- **Answers you can check.** The agent searches the documents and reads the pages it needs. Every claim
+  cites a page; a citation survives only if a tool really returned that page in this conversation, so an
+  invented source never reaches the user. Citations are chips that open the PDF at that page.
+- **Retrieval that suits tender documents.** Text is extracted per page and chunked within pages. Search
+  fuses embedding similarity with full-text search (reciprocal rank fusion), so both paraphrases and exact
+  terms (AMA codes, "sysselsättningskrav") are found. Reading is bounded (≤ 6 pages per call), so large
+  documents no longer flood the context window.
+- **Revisions and change memos.** Filenames are parsed into section code, title and revision date.
+  Superseded revisions are flagged to the model and in the UI, and the agent is told to check the KFU
+  change memos, e.g. when asked whether 10.1's quantities changed, it compares the old and revised pages.
+- **Server-side ingestion.** The browser only uploads; one Convex action per file extracts, chunks and
+  embeds, with retries for rate limits and live per-file progress. Processing survives a closed tab.
+  A new upload replaces the FFU atomically; the old one is deleted in the background.
+- **Persisted conversations**, with history read on the server rather than trusted from the client.
+- **Evals.** Ten hand-checked questions run through the real pipeline (`npm run eval`): 10/10 on the
+  production deployment. They have already caught a filename bug and a wrong "no such date" answer.
+
+### Why this shape
+
+The original app sent whole documents to the model and answered without sources. For a contractor
+pricing a bid, an answer is only useful if it can be verified quickly and reflects the latest revision,
+so I prioritized grounding, citations and revision awareness over breadth of features.
+
+The code is built for fast, safe change, by people and by AI agents:
+
+- **Effect 4 end to end.** Domain logic is pure (`src/domain`); every I/O boundary is a `Context.Service`
+  with a live Layer and an in-memory one, so the agent, ingestion and UI are tested without network.
+  Errors are typed `Schema.TaggedError`s that travel from Convex to the browser and back into the type.
+- **Effect UI** for the browser: pure `update`/`view`, I/O only in Commands, live Convex queries as
+  stream queries, tested with Stories and Scenes.
+- **Guardrails that run on every commit** (`npm run check`, pre-commit hook and CI): strict TypeScript,
+  the Effect language service with its diagnostics as errors (floating effects, `JSON.parse`, `Date.now`,
+  `process.env`, …), and Biome import rules that enforce the layer boundaries. [AGENTS.md](AGENTS.md)
+  tells an agent how the repo works and what "done" means.
+
+### What's next
+
+- **Streaming answers**: answers currently arrive whole (median ~10 s).
+- **More evals and an LLM judge** for open questions such as summaries and comparisons, and running evals
+  in CI against a staging deployment.
+- **Structured extraction**: deadlines, penalties, requirements and quantities as a reviewable checklist
+  per FFU, each item with its citation.
+- **Several FFUs and access control**: today one deployment holds one FFU and anyone with the link can
+  replace it.
+- **OCR** for scanned pages (pages without a text layer are stored empty today).
+
+## Getting started
+
+Requirements: Node 24+, an OpenAI API key and the FFU document set.
 
 1. Install dependencies:
 
@@ -30,7 +79,7 @@ npx convex env set OPENAI_API_KEY your-key-here
 npm run dev
 ```
 
-5. Open `http://localhost:5173`, click `Process FFU`, then start chatting.
+5. Open `http://localhost:5173`, choose the PDFs from `data/` (or run `npm run seed`), then start asking.
 
 ## Development
 
@@ -42,5 +91,8 @@ npm run seed        # upload every PDF under data/ to the deployment in .env.loc
 npm run seed -- KFU # only files whose name contains "KFU"
 npm run eval        # golden questions through the real chat endpoint (costs OpenAI calls), see evals/
 ```
+
+Deploy: `npx convex deploy` (backend; secrets via `npx convex env set`), then `npm run deploy:web`
+(builds with `.env.production` and publishes `dist/` to Cloudflare with `wrangler.jsonc`).
 
 Architecture, layer rules and conventions: [AGENTS.md](AGENTS.md). Roadmap: [docs/PLAN.md](docs/PLAN.md).

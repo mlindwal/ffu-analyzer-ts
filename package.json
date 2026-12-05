@@ -24,7 +24,8 @@
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "prepare": "git config core.hooksPath .githooks || true",
     "seed": "node --env-file-if-exists=.env.local scripts/seed.ts",
-    "eval": "node --env-file-if-exists=.env.local scripts/eval.ts"
+    "eval": "node --env-file-if-exists=.env.local scripts/eval.ts",
+    "deploy:web": "vite build && wrangler deploy"
   },
   "dependencies": {
     "@effect/ai-openai": "^4.2.0",
@@ -40,6 +41,7 @@
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2",
     "vite": "^8.3.7",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "4.171.0"
   }
 }

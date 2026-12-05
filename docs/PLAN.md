@@ -85,6 +85,9 @@ What the evals found and fixed:
 
 ## Phase 6: Deploy and write-up
 
-- [ ] Convex prod + Vercel; ingest sample FFU in prod
-- [ ] README: what / why / next
-- [ ] Invite reviewers to the repo
+- [x] Convex production (EU, `shiny-walrus-8`) seeded with the FFU; evals 10/10 against it
+- [x] Frontend on Cloudflare Workers static assets (`npm run deploy:web`):
+      https://ffu-analyzer.marcus-7d8.workers.dev, checked in headless Chrome
+- [x] README: what / why / next
+- [ ] Decide on uploads in production (open, access code, or read-only)
+- [ ] Merge to main, push the private repo, invite reviewers

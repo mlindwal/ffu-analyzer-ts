@@ -55,10 +55,16 @@ The chat agent still reads whole documents (`read_document`); retrieval over `ch
 Verified on the real FFU: answers cite AF, 13.7 and the KFU memos per page; asked whether 10.1's
 excavation quantities changed, the agent compared old and revised pages and the change memo.
 
-## Phase 4: UI
+## Phase 4: UI ✅
 
-- [ ] Chat with citation chips → PDF viewer at the cited page
-- [ ] Document list grouped by revision with "superseded" badge
+- [x] Answers rendered as Markdown (Effect UI's parser, no raw HTML) with `[n]` citation chips and a source list
+- [x] Chips and sources open the PDF viewer at the cited page (original PDFs kept per document in storage)
+- [x] Document list: change memos first, sections by code, revisions grouped with superseded ones struck through
+- [x] Three-column layout (upload + documents · chat · viewer), single column on narrow screens
+- [x] Web tests are typechecked (`src/web/tsconfig.test.json`); Scenes cover the chips, list and viewer
+
+Verified in headless Chrome against the local deployment: a question about sysselsättningskrav gave a
+Markdown answer with 9 chips; the first opened AF at page 27; no console errors.
 
 ## Phase 5: Evals
 

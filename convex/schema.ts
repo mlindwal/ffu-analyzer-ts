@@ -19,6 +19,8 @@ export default defineSchema({
     title: v.string(),
     revisedOn: v.union(v.string(), v.null()),
     pageCount: v.number(),
+    /** The original PDF, kept for the viewer; deleted with the document. */
+    file: v.id('_storage'),
   }).index('by_job', ['jobId']),
 
   /** Extracted text per page (1-based). Pages without a text layer are stored empty. */

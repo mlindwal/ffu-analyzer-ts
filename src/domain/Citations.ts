@@ -57,3 +57,11 @@ export const resolveCitations = (
   // Removing a marker can leave a space before punctuation: "krav [[x:1]]." → "krav ."
   return { text: resolved.replace(/ +([.,;:])/g, '$1').trim(), citations, dropped }
 }
+
+/** A page to show in the viewer: from a citation chip or the document list. */
+export const PageRef = Schema.Struct({
+  documentId: Schema.String,
+  filename: Schema.String,
+  page: Schema.Number,
+})
+export type PageRef = typeof PageRef.Type

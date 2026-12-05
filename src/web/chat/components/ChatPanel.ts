@@ -8,19 +8,26 @@ import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import type { ChatMessage } from '#domain/Chat'
-import type { Citation } from '#domain/Citations'
+import { type Citation, PageRef } from '#domain/Citations'
 import { describeAppError } from '#domain/Errors'
 import { api } from '../../../../convex/_generated/api.js'
 import { Convex } from '../../backend/Convex.ts'
 import { LiveThreadMessages } from '../../queries/LiveThreadMessages.ts'
+import { AnswerView, SourceList } from './AnswerView.ts'
 
 export const ChatPanelMessage = UiSchema.TaggedEnum({
   UpdatedDraft: { draft: Schema.String },
   SubmittedQuestion: {},
   ClickedNewConversation: {},
+  ClickedCitation: { source: PageRef },
   SucceededAsk: { threadId: Schema.String },
   /** `threadGone`: the thread's documents were replaced, so the next question starts a new one. */
   FailedAsk: { question: Schema.String, reason: Schema.String, threadGone: Schema.Boolean },
+})
+
+export const ChatPanelEvent = UiSchema.TaggedEnum({
+  /** The user wants to see a cited page. */
+  OpenedCitation: { source: PageRef },
 })
 
 /** Asks one question in a thread (null starts one). One at a time per panel. */
@@ -48,17 +55,6 @@ export class AskQuestion extends Command.Service<AskQuestion>()('ffu-analyzer-ts
   )
 }
 
-const sources = <M>(h: Html.H<M>, citations: ReadonlyArray<Citation>) =>
-  citations.length > 0 &&
-  h.ol
-    .class('sources')
-    .attr('aria-label', 'Sources')
-    .children(
-      ...citations.map((c) =>
-        h.li.key(`${c.n}`).children(h.span.class('ref').children(`[${c.n}]`), ` ${c.filename}, s. ${c.page}`),
-      ),
-    )
-
 export const ChatPanelNoDeps = Html.component({
   name: 'ChatPanel',
   model: Schema.Struct({
@@ -69,6 +65,7 @@ export const ChatPanelNoDeps = Html.component({
     error: Schema.NullOr(Schema.String),
   }),
   message: ChatPanelMessage,
+  events: ChatPanelEvent,
   queries: {
     messages: {
       query: LiveThreadMessages,
@@ -87,6 +84,7 @@ export const ChatPanelNoDeps = Html.component({
       )
     },
     ClickedNewConversation: ($) => $.evolve({ threadId: null, error: null }),
+    ClickedCitation: ($, { source }) => $.emit(ChatPanelEvent.OpenedCitation({ source })),
     SucceededAsk: ($, { threadId }) => $.evolve({ threadId, asking: null }),
     // Put the question back so the user can retry it.
     FailedAsk: ($, { question, reason, threadGone }) =>
@@ -98,6 +96,8 @@ export const ChatPanelNoDeps = Html.component({
       }),
   },
   view: (h, model) => {
+    const onCite = ({ documentId, filename, page }: Citation) =>
+      ChatPanelMessage.ClickedCitation({ source: { documentId, filename, page } })
     const messages: ReadonlyArray<ChatMessage> = AsyncResult.match(h.queries.messages, {
       onInitial: () => [],
       onFailure: () => [],
@@ -129,7 +129,12 @@ export const ChatPanelNoDeps = Html.component({
             h.li
               .key(m.id)
               .class('turn', m.role)
-              .children(h.div.class('content').children(m.content), sources(h, m.citations)),
+              .children(
+                m.role === 'assistant'
+                  ? AnswerView(h, { markdown: m.content, citations: m.citations, onCite })
+                  : h.div.class('content').children(m.content),
+                SourceList(h, { citations: m.citations, onCite }),
+              ),
           ),
           pendingQuestion !== null &&
             h.li

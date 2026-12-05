@@ -13,6 +13,7 @@ import { type AppError, describeAppError, InternalError } from '#domain/Errors'
 import { api } from '../../../../convex/_generated/api.js'
 import type { Id } from '../../../../convex/_generated/dataModel.js'
 import { Convex } from '../../backend/Convex.ts'
+import { describeFailure } from '../../kit/describeFailure.ts'
 import { LiveIngestProgress } from '../../queries/LiveIngestProgress.ts'
 
 // A File is not plain data: it travels in messages and Command args, never in the Model.
@@ -114,7 +115,7 @@ export const IngestPanelNoDeps = Html.component({
         .children(
           AsyncResult.match(h.queries.progress, {
             onInitial: () => 'Connecting…',
-            onFailure: ({ cause }) => `Could not load progress: ${String(cause)}`,
+            onFailure: ({ cause }) => `Could not load progress: ${describeFailure(cause)}`,
             onSuccess: ({ value }) => statusLine(value),
           }),
         ),

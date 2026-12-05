@@ -122,6 +122,12 @@ Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_compositi
   Convex calls (`query`/`mutation`/`action` as Effects, `watch` as a Stream). Live data is a
   `Query.StreamService` over `convex.watch` (see `queries/LiveIngestProgress.ts`).
 - Stories and Scenes use the `…NoDeps` component; supply query results with `s.loaded(name, value)`.
+- Cross-panel state lives in the nearest common parent (`App` owns which page the viewer shows); children
+  report with `events` + `$.emit`, the parent maps them with `onEmit`.
+- Model output is untrusted text: render it with `Markdown.view` over `MarkdownParser.parseMarkdownLenient`
+  (no raw HTML), never as HTML. See `chat/components/AnswerView.ts`.
+- `AsyncResult.Failure` carries a `Cause`; show it with `kit/describeFailure.ts`.
+- Web tests are typechecked by `src/web/tsconfig.test.json` (part of `typecheck:web`).
 - Test `update` with `Story`, the view with `Scene`, and only a few `Play`s (`10_testing/LLMS.md`).
 
 ## Tests

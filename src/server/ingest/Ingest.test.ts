@@ -23,7 +23,7 @@ const testLayer = (file: { readonly filename: string; readonly jobId: JobId } = 
 const process = (id: FileId = fileId) => Ingest.use((ingest) => ingest.processFile(id))
 
 describe('Ingest.processFile', () => {
-  it.effect('stores pages and embedded chunks, marks the file done and deletes the upload', () =>
+  it.effect('stores pages and embedded chunks with the PDF and marks the file done', () =>
     Effect.gen(function* () {
       yield* process()
       const store = yield* DocumentStoreMemory
@@ -50,7 +50,9 @@ describe('Ingest.processFile', () => {
           { status: 'done', error: null, documentId: doc?.id ?? null },
         ],
       )
-      assert.isFalse(store.uploads.has(upload))
+      // The document owns the upload now, for the viewer.
+      assert.strictEqual(doc?.file, upload)
+      assert.isTrue(store.uploads.has(upload))
     }).pipe(Effect.provide(testLayer())),
   )
 

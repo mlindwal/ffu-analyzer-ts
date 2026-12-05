@@ -136,6 +136,17 @@ export const findPages = Effect.fn('DocumentQueries.findPages')(function* (input
   }
 })
 
+export const fileUrl = Effect.fn('DocumentQueries.fileUrl')(function* (documentId: string) {
+  const ctx = yield* QueryCtx
+  const id = ctx.db.normalizeId('documents', documentId)
+  const [doc, job] = yield* Effect.all([
+    id === null ? Effect.succeed(null) : Effect.promise(() => ctx.db.get(id)),
+    currentJob(ctx),
+  ])
+  if (doc === null || job === null || doc.jobId !== job._id) return null
+  return yield* Effect.promise(() => ctx.storage.getUrl(doc.file))
+})
+
 /** `FfuDocumentRef` as stored: the revision date is a plain string in Convex. */
 export type StoredRef = Omit<FfuDocumentRef, 'revisedOn'> & { readonly revisedOn: string | null }
 
@@ -144,12 +155,13 @@ export const createDocument = Effect.fn('DocumentQueries.createDocument')(functi
   readonly jobId: Id<'ingestJobs'>
   readonly ref: StoredRef
   readonly pageCount: number
+  readonly file: Id<'_storage'>
 }) {
   const ctx = yield* MutationCtx
   const job = yield* currentJob(ctx)
   if (job?._id !== input.jobId) return null
   return yield* Effect.promise(() =>
-    ctx.db.insert('documents', { jobId: input.jobId, pageCount: input.pageCount, ...input.ref }),
+    ctx.db.insert('documents', { jobId: input.jobId, pageCount: input.pageCount, file: input.file, ...input.ref }),
   )
 })
 
@@ -230,7 +242,11 @@ export const deleteDocumentBatch = Effect.fn('DocumentQueries.deleteDocumentBatc
   })
   if (chunks.length > 0 || pages.length > 0) return false
   const doc = yield* Effect.promise(() => ctx.db.get(documentId))
-  if (doc !== null) yield* Effect.promise(() => ctx.db.delete(documentId))
+  if (doc !== null) {
+    const file = yield* Effect.promise(() => ctx.db.system.get(doc.file))
+    if (file !== null) yield* Effect.promise(() => ctx.storage.delete(doc.file))
+    yield* Effect.promise(() => ctx.db.delete(documentId))
+  }
   return true
 })
 

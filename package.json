@@ -15,7 +15,7 @@
     "build": "vite build",
     "typecheck": "npm run typecheck:server && npm run typecheck:web && npm run typecheck:convex",
     "typecheck:server": "effect-tsgo tsc -p tsconfig.json",
-    "typecheck:web": "effect-tsgo tsc -p src/web/tsconfig.json",
+    "typecheck:web": "effect-tsgo tsc -p src/web/tsconfig.json && effect-tsgo tsc -p src/web/tsconfig.test.json",
     "typecheck:convex": "effect-tsgo tsc -p convex/tsconfig.json",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",

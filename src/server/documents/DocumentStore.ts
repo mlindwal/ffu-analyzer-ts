@@ -23,6 +23,8 @@ export type EmbeddedChunk = Chunk & { readonly embedding: Vector }
 
 export interface NewDocument {
   readonly jobId: JobId
+  /** The uploaded PDF; the document owns it once saved. */
+  readonly file: StorageId
   readonly ref: FfuDocumentRef
   readonly pages: ReadonlyArray<PageText>
   readonly chunks: ReadonlyArray<EmbeddedChunk>
@@ -56,8 +58,9 @@ export class DocumentStore extends Context.Service<
     readUpload(storageId: StorageId): Effect.Effect<Uint8Array, UploadNotFound>
     deleteUpload(storageId: StorageId): Effect.Effect<void>
     /**
-     * Store a processed document with its pages and embedded chunks. Returns None when the job
-     * was replaced meanwhile (nothing is kept). A failure part-way removes what was written.
+     * Store a processed document with its pages and embedded chunks; it takes ownership of `file`.
+     * Returns None when the job was replaced meanwhile (nothing is kept). A failure part-way
+     * removes what was written.
      */
     save(document: NewDocument): Effect.Effect<Option.Option<Id<'documents'>>>
   }
@@ -121,6 +124,7 @@ export class DocumentStore extends Context.Service<
                 jobId: document.jobId,
                 ref: document.ref,
                 pageCount: document.pages.length,
+                file: document.file,
               }),
           )
           if (documentId === null) return Option.none()
@@ -187,6 +191,7 @@ class MemoryState {
     for (const { filename, pages } of options.documents ?? []) {
       this.add({
         jobId: this.currentJob,
+        file: `file-${filename}` as StorageId,
         ref: parseFilename(filename),
         pages: pages.map((text, i) => ({ page: i + 1, text })),
         chunks: [],
@@ -196,7 +201,7 @@ class MemoryState {
 
   add(document: NewDocument): Id<'documents'> {
     const id = `doc-${this.documents.length + 1}` as Id<'documents'>
-    this.documents.push({ id, ref: document.ref, pages: document.pages, chunks: document.chunks })
+    this.documents.push({ id, file: document.file, ref: document.ref, pages: document.pages, chunks: document.chunks })
     return id
   }
 

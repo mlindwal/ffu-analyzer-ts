@@ -40,6 +40,7 @@ export class Ingest extends Context.Service<
         const vectors = yield* embeddings.embedAll(chunks.map((chunk) => chunk.text))
         return yield* store.save({
           jobId: file.jobId,
+          file: file.upload,
           ref: parseFilename(file.filename),
           pages,
           chunks: chunks.map((chunk, i) => ({ ...chunk, embedding: vectors[i] ?? [] })),
@@ -54,7 +55,13 @@ export class Ingest extends Context.Service<
           yield* Effect.annotateCurrentSpan({ filename: file.filename })
           yield* jobs.setStatus(fileId, { status: 'processing', error: null, documentId: null })
 
-          const exit = yield* pipeline(file).pipe(Effect.ensuring(store.deleteUpload(file.upload)), Effect.exit)
+          // A saved document keeps its PDF for the viewer; otherwise the upload is no longer needed.
+          const exit = yield* pipeline(file).pipe(
+            Effect.onExit((exit) =>
+              Exit.isSuccess(exit) && Option.isSome(exit.value) ? Effect.void : store.deleteUpload(file.upload),
+            ),
+            Effect.exit,
+          )
 
           if (Exit.isSuccess(exit)) {
             if (Option.isNone(exit.value)) return yield* Effect.logInfo(`Discarded ${file.filename}: job replaced`)

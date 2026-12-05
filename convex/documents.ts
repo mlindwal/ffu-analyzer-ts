@@ -6,6 +6,7 @@ import {
   createDocument as createDocumentProgram,
   currentJobId as currentJobIdProgram,
   deleteDocumentBatch as deleteDocumentBatchProgram,
+  fileUrl as fileUrlProgram,
   findPages as findPagesProgram,
   generateUploadUrl as generateUploadUrlProgram,
   listDocuments,
@@ -24,6 +25,12 @@ export const generateUploadUrl = mutation({
   handler: (ctx) => runMutation(ctx, generateUploadUrlProgram),
 })
 
+/** A short-lived URL of the document's PDF, or null when it is not a current document. */
+export const fileUrl = query({
+  args: { documentId: v.string() },
+  handler: (ctx, { documentId }) => runQuery(ctx, fileUrlProgram(documentId)),
+})
+
 export const findPages = internalQuery({
   args: { documentId: v.string(), first: v.number(), last: v.number() },
   handler: (ctx, input) => runQuery(ctx, findPagesProgram(input)),
@@ -40,7 +47,7 @@ export const search = internalQuery({
 })
 
 export const create = internalMutation({
-  args: { jobId: v.id('ingestJobs'), ref: ffuDocumentRef, pageCount: v.number() },
+  args: { jobId: v.id('ingestJobs'), ref: ffuDocumentRef, pageCount: v.number(), file: v.id('_storage') },
   handler: (ctx, input) => runMutation(ctx, createDocumentProgram(input)),
 })
 

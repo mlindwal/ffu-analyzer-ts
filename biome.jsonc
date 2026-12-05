@@ -1,0 +1,197 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": ["**", "!convex/_generated", "!data", "!dist", "!**/*.sqlite3"]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "semicolons": "asNeeded",
+      "trailingCommas": "all",
+      "arrowParentheses": "always"
+    }
+  },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "useImportExtensions": "error",
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      },
+      "style": {
+        "noNonNullAssertion": "error",
+        "useImportType": "error",
+        "useExportType": "error",
+        "noParameterAssign": "error",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "patterns": [
+              {
+                "group": ["./_generated/*.ts", "../**/_generated/*.ts"],
+                "message": "Convex generated modules are JavaScript: import './_generated/api.js' (a .ts suffix typechecks but breaks the Convex and Vite bundlers)."
+              }
+            ]
+          }
+        }
+      },
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noTsIgnore": "error"
+      },
+      "performance": {
+        "noBarrelFile": "error",
+        "noReExportAll": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/domain/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["./_generated/*.ts", "../**/_generated/*.ts"],
+                    "message": "Convex generated modules are JavaScript: import './_generated/api.js' (a .ts suffix typechecks but breaks the Convex and Vite bundlers)."
+                  },
+                  {
+                    "group": [
+                      "#server/*",
+                      "#web/*",
+                      "../**",
+                      "convex",
+                      "convex/*",
+                      "openai",
+                      "unpdf",
+                      "react",
+                      "react-*",
+                      "node:*",
+                      "effect/ui/html",
+                      "effect/ui/html/*"
+                    ],
+                    "message": "src/domain is pure and shared by server and browser: import only 'effect' and other domain files (./X.ts)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/server/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["./_generated/*.ts", "../**/_generated/*.ts"],
+                    "message": "Convex generated modules are JavaScript: import './_generated/api.js' (a .ts suffix typechecks but breaks the Convex and Vite bundlers)."
+                  },
+                  {
+                    "group": [
+                      "#web/*",
+                      "../**/web/**",
+                      "../**/domain/**",
+                      "react",
+                      "react-*",
+                      "effect/ui",
+                      "effect/ui/*",
+                      "convex/react",
+                      "convex/browser"
+                    ],
+                    "message": "src/server must not depend on browser code. Import shared types via #domain/*."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/web/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["./_generated/*.ts", "../**/_generated/*.ts"],
+                    "message": "Convex generated modules are JavaScript: import './_generated/api.js' (a .ts suffix typechecks but breaks the Convex and Vite bundlers)."
+                  },
+                  {
+                    "group": [
+                      "#server/*",
+                      "../**/server/**",
+                      "../**/domain/**",
+                      "openai",
+                      "unpdf",
+                      "node:*",
+                      "convex/server"
+                    ],
+                    "message": "src/web runs in the browser: no server code or secrets. Shared types come from #domain/*, Convex functions via convex/_generated/api."
+                  },
+                  {
+                    "group": [
+                      "../**/convex/**",
+                      "!../**/convex/_generated/api.js",
+                      "!../**/convex/_generated/dataModel.js"
+                    ],
+                    "message": "The browser talks to Convex only through convex/_generated/api (and dataModel types)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["convex/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["./_generated/*.ts", "../**/_generated/*.ts"],
+                    "message": "Convex generated modules are JavaScript: import './_generated/api.js' (a .ts suffix typechecks but breaks the Convex and Vite bundlers)."
+                  },
+                  {
+                    "group": ["#web/*", "../**/web/**", "../**/src/**", "react", "react-*", "effect/ui", "effect/ui/*"],
+                    "message": "convex/ holds thin endpoints: import logic via #server/* and types via #domain/*, never browser code or relative ../src paths."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      // LEGACY: Pre-Effect code from the original repo. Delete entries as files are ported; never add new ones.
+      "includes": ["convex/ffu.ts", "convex/documents.ts", "src/web/main.tsx"],
+      "linter": { "enabled": false }
+    }
+  ]
+}

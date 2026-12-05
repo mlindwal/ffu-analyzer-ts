@@ -1,0 +1,12 @@
+{
+  // Browser code: DOM, no Node. May import #domain/*, never #server/*.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    // LEGACY: only for main.tsx (React). Remove with React when the Effect UI app lands.
+    "jsx": "react-jsx"
+  },
+  "include": [".", "../domain"],
+  "exclude": ["../**/*.test.ts"]
+}

@@ -1,5 +1,5 @@
 import { v } from 'convex/values'
-import { internalMutation, mutation, query } from './_generated/server'
+import { internalMutation, mutation, query } from './_generated/server.js'
 
 export const list = query({ handler: (ctx) => ctx.db.query('documents').collect() })
 

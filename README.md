@@ -1,6 +1,7 @@
 # FFU Analyzer
 
 You should already have received:
+
 - the assignment brief by email
 - your personal OpenAI API key
 - a zipped FFU document set
@@ -31,4 +32,12 @@ npm run dev
 
 5. Open `http://localhost:5173`, click `Process FFU`, then start chatting.
 
-The backend is in [convex](convex), the frontend is [src/main.tsx](src/main.tsx).
+## Development
+
+```bash
+npm run check       # typecheck + lint + test + build (also runs as pre-commit hook and in CI)
+npm run test:watch
+npm run lint:fix
+```
+
+Architecture, layer rules and conventions: [AGENTS.md](AGENTS.md). Roadmap: [docs/PLAN.md](docs/PLAN.md).

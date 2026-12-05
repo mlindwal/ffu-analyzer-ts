@@ -1,15 +1,10 @@
 {
+  // Server-side + shared code: Node, no DOM. The web app and Convex have their own tsconfig.
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "types": ["vite/client"],
-    "strict": true,
-    "skipLibCheck": true,
-    "isolatedModules": true,
-    "noEmit": true,
-    "jsx": "react-jsx"
+    "lib": ["ES2023"],
+    "types": ["node"]
   },
-  "include": ["src"]
+  "include": ["src/domain", "src/server", "test", "*.config.ts"],
+  "exclude": ["src/web"]
 }

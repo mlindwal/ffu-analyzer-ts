@@ -4,3 +4,6 @@ node_modules
 .convex
 .DS_Store
 data/
+dist
+coverage
+*.tsbuildinfo

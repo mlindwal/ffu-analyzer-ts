@@ -1,0 +1,4 @@
+#!/bin/sh
+# Installed by `npm install` (scripts.prepare sets core.hooksPath). Same gate as CI.
+set -e
+npm run -s check

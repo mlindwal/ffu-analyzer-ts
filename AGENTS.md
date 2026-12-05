@@ -1,0 +1,118 @@
+# AGENTS.md
+
+FFU Analyzer: upload a Swedish tender package (förfrågningsunderlag, "FFU") and ask grounded
+questions about it. Convex backend (database, file storage, actions), Effect 4 for all logic,
+Effect UI (`effect/ui`) for the browser app, OpenAI as the model provider.
+
+## Definition of done
+
+```bash
+npm run check   # typecheck (3 projects + Effect diagnostics) → lint → test → build
+```
+
+A change is done when `npm run check` is green. The pre-commit hook and CI run the same command.
+Never make it green by weakening config: no new `// @ts-ignore`, `biome-ignore`, rule overrides,
+`any`, `!` or entries in a LEGACY list. If a rule seems wrong, stop and say so.
+
+## Effect 4: read the local docs, not your memory
+
+This repo uses **Effect 4** (`effect@4.2.0`, pinned). Most Effect code in training data is v3 and
+many APIs were renamed or moved (`Context.Service` not `Effect.Service`, `Config.Redacted` not
+`Config.redacted`, `Schema.TaggedError` from `effect`, `effect/ui`, `effect/ai`, …).
+
+Before using an Effect API, confirm it exists:
+
+- `node_modules/effect/AGENTS.md`: conventions and an index of examples
+- `node_modules/effect/ai-docs/src/**`: runnable examples (Effect UI: `90_ui/*/LLMS.md`)
+- `node_modules/effect/dist/<Module>.d.ts`: the source of truth for signatures
+
+The `outdatedApi` diagnostic catches many v3 leftovers at typecheck time.
+
+## Layout and dependency rules
+
+```
+src/domain/   Pure, shared by server and browser. Schemas, branded types, tagged errors, pure functions.
+src/server/   Backend Effect services and Layers (OpenAI, PDF parsing, retrieval, repos over Convex ctx).
+src/web/      Effect UI browser app. Talks to the backend only through Convex.
+convex/       Convex endpoints, schema.ts and _generated/. Thin: decode → run an Effect from src/server → encode.
+```
+
+| From         | May import                                                                                    | Must not import                                          |
+| ------------ | --------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `src/domain` | `effect`, `effect/ui` (Query tags), other domain files `./X.ts`                               | anything else: no Convex, OpenAI, Node, DOM              |
+| `src/server` | `#domain/*`, `effect`, `openai`, `unpdf`, `convex/server` types                               | `src/web`, `effect/ui`, `convex/react\|browser`          |
+| `src/web`    | `#domain/*`, `effect`, `effect/ui*`, `convex/browser`, `convex/_generated/{api,dataModel}.js` | `src/server`, other `convex/*` files, `openai`, `node:*` |
+| `convex/`    | `#server/*`, `#domain/*`, `convex/*`                                                          | `src/web`, `effect/ui`, relative `../src/...`            |
+
+Biome (`biome.jsonc`, `noRestrictedImports` overrides) and the per-environment tsconfigs enforce these
+rules: `tsconfig.json` (Node, no DOM), `src/web/tsconfig.json` (DOM, no Node), `convex/tsconfig.json`.
+
+### Imports
+
+- Across layers, use subpath imports from `package.json#imports`: `#domain/FfuDocument`, `#server/Llm`
+  (no extension). Never use relative paths across layers.
+- Within a layer, use relative imports **with** the `.ts` extension: `./FfuDocument.ts`.
+- Convex generated code is JavaScript. Write `import { api } from '../../convex/_generated/api.js'`.
+  A `.ts` suffix typechecks but breaks the Convex and Vite bundlers, so lint bans it.
+- No barrel files (`index.ts` re-exports).
+
+## Effect conventions (enforced by `@effect/tsgo` diagnostics during typecheck)
+
+- **Services**: `class X extends Context.Service<X, { … }>()('server/X') {}` with
+  `static readonly layer` (live) and, when it does I/O, `static readonly layerTest`.
+  The key follows the file path minus `src/` (`deterministicKeys`).
+- **Functions**: `Effect.fn('X.method')(function* (…) { … })` for anything worth a span. Plain
+  pure functions stay plain (see `src/domain/FfuDocument.ts`).
+- **Errors**: `class FooError extends Schema.TaggedError<FooError>()('FooError', { … }) {}`.
+  No `throw`, no `try/catch` in Effect code, no global `Error` in the error channel, no `unknown` errors.
+  Wrap promise APIs with `Effect.tryPromise({ try, catch: (cause) => new FooError({ cause }) })`.
+- **Untrusted data** goes through `Schema`: Convex args, LLM tool-call arguments, structured LLM output,
+  JSON. Never use `JSON.parse` or hand-written type guards (`Predicate.*` exists).
+- **Config and secrets**: `Config.Redacted('OPENAI_API_KEY')`, never `process.env`.
+- **Ambient effects** go through services: `Effect.log*` not `console`, `Clock`/`DateTime` not `Date.now`,
+  `Effect.sleep`/`Schedule` not timers, `Effect.forEach(…, { concurrency })` not `Promise.all`.
+- **Provide Layers at the edge** (Convex endpoint adapter, `src/web/main.ts`, tests), never deep inside logic.
+- **Data crossing into Convex** is plain and serializable: `null`, not `undefined` or `Option`, in stored shapes.
+
+## Convex conventions
+
+- Endpoint files in `convex/` only declare `query`/`mutation`/`action`, validate args with `v`, and
+  delegate to an Effect program from `src/server`. Business logic in `convex/` is a review failure.
+- `'use node'` only in files that need Node (PDF parsing, OpenAI SDK). Those files may export actions only.
+- Documents are capped at 1 MiB, so large text goes to file storage (`ctx.storage`). See `convex/schema.ts`.
+- Use real `Id<'table'>` values for references, never array positions.
+- Secrets live in the deployment: `npx convex env set OPENAI_API_KEY …`. Never put them in `.env*` or code.
+
+## Effect UI conventions (`src/web`)
+
+Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_composition/LLMS.md` first.
+
+- Components are Schemas (props, model, message, events) plus pure `init`/`update`/`view`.
+  Messages are past-tense facts (`SubmittedQuestion`, `SucceededAsk`).
+- I/O happens only in `Command.Service`s declared in the file of the component that runs them.
+  Components provide their own domain Layers with `Component.provide`. `main.ts` provides platform Layers only.
+- Folder layout follows `02_composition/70_project-structure.ts`: `queries/`, `kit/`, `components/`,
+  feature folders, `pages/`.
+- Test `update` with `Story`, the view with `Scene`, and only a few `Play`s (`10_testing/LLMS.md`).
+
+## Tests
+
+- Colocate tests as `*.test.ts`. Use `@effect/vitest` (`it.effect`, `it.effect.prop`) and `assert`.
+- Tests never touch the network or a real Convex deployment. Swap services with their `layerTest`.
+- Domain logic gets table tests on **real FFU filenames/text** plus a property test where it makes sense.
+  Pattern: `src/domain/FfuDocument.test.ts`.
+
+## Data and secrets
+
+- `data/` (the FFU package) is gitignored. Never commit tender documents or derived text.
+- The OpenAI key is personal. Never print it, log it, or write it to a file.
+
+## LEGACY
+
+`convex/ffu.ts`, `convex/documents.ts` and `src/web/main.tsx` (React) predate these rules. They are
+excluded from Biome and from four Effect diagnostics (`tsconfig.base.json` and `biome.jsonc` overrides).
+When you port one, delete it from **both** lists. Never add a file to them.
+
+## Plan
+
+`docs/PLAN.md` holds the phased roadmap and its status. Update it when a phase step lands.

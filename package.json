@@ -3,21 +3,44 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "imports": {
+    "#domain/*": "./src/domain/*.ts",
+    "#server/*": "./src/server/*.ts"
+  },
   "scripts": {
-    "dev": "vite"
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "npm run typecheck:server && npm run typecheck:web && npm run typecheck:convex",
+    "typecheck:server": "effect-tsgo tsc -p tsconfig.json",
+    "typecheck:web": "effect-tsgo tsc -p src/web/tsconfig.json",
+    "typecheck:convex": "effect-tsgo tsc -p convex/tsconfig.json",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "convex": "^1.49.0",
+    "effect": "4.2.0",
     "openai": "^7.55.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "unpdf": "^1.9.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@effect/tsgo": "^0.76.0",
+    "@effect/vitest": "4.2.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "typescript": "^7.0.2",
-    "vite": "^8.3.7"
+    "vite": "^8.3.7",
+    "vitest": "^5.1.2"
   }
 }

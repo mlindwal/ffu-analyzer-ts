@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "moduleDetection": "force",
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "includeSuggestionsInTsc": false,
+        "ignoreEffectWarningsInTscExitCode": false,
+        "ignoreEffectErrorsInTscExitCode": false,
+        "allowedUnstableApis": ["effect/ui", "effect/ai", "@effect/vitest"],
+        "keyPatterns": [
+          { "target": "service", "pattern": "default", "skipLeadingPath": ["src/"] },
+          { "target": "custom", "pattern": "default", "skipLeadingPath": ["src/"] }
+        ],
+        "diagnosticSeverity": {
+          "floatingEffect": "error",
+          "floatingEffectInVitest": "error",
+          "missingEffectContext": "error",
+          "missingEffectError": "error",
+          "missingLayerContext": "error",
+          "missingReturnYieldStar": "error",
+          "missingStarInYieldEffectGen": "error",
+          "returnEffectInGen": "error",
+          "runEffectInsideEffect": "error",
+          "anyUnknownInErrorContext": "error",
+          "unknownInEffectCatch": "error",
+          "globalErrorInEffectCatch": "error",
+          "globalErrorInEffectFailure": "error",
+          "effectTryWithoutCatch": "error",
+          "tryCatchInEffectGen": "error",
+          "leakingRequirements": "error",
+          "layerMergeAllWithDependencies": "error",
+          "multipleEffectProvide": "error",
+          "deterministicKeys": "error",
+          "classSelfMismatch": "error",
+          "duplicatePackage": "error",
+          "outdatedApi": "error",
+          "unstableApiUsage": "warning",
+          "asyncFunction": "error",
+          "newPromise": "error",
+          "processEnv": "error",
+          "processEnvInEffect": "error",
+          "globalJson": "error",
+          "globalJsonInEffect": "error",
+          "globalFetch": "error",
+          "globalFetchInEffect": "error",
+          "globalDate": "error",
+          "globalDateInEffect": "error",
+          "globalConsole": "error",
+          "globalConsoleInEffect": "error",
+          "globalRandom": "error",
+          "globalRandomInEffect": "error",
+          "globalTimers": "error",
+          "globalTimersInEffect": "error",
+          "promiseAllInEffect": "error",
+          "extendsNativeError": "error",
+          "effectFnOpportunity": "warning",
+          "schemaSyncInEffect": "warning"
+        },
+        "overrides": [
+          {
+            "// LEGACY": "Pre-Effect code from the original repo. Delete entries as files are ported; never add new ones.",
+            "include": ["convex/ffu.ts", "convex/documents.ts", "src/web/main.tsx"],
+            "options": {
+              "diagnosticSeverity": {
+                "asyncFunction": "off",
+                "globalJson": "off",
+                "globalConsole": "off",
+                "globalFetch": "off"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

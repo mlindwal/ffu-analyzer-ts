@@ -1,36 +1,74 @@
-import { Context, Effect, Layer } from 'effect'
-import type { PdfExtractionError, UploadNotFound } from '#domain/Errors'
-import { DocumentStore, type StorageId } from '../documents/DocumentStore.ts'
+/**
+ * Processing of one uploaded file: extract pages → parse revision metadata →
+ * chunk → embed → store. Runs as one Convex action per file (`convex/ingest.ts`).
+ */
+
+import { Cause, Context, Effect, Exit, Layer, Option } from 'effect'
+import { chunkPages, normalizeText } from '#domain/Chunking'
+import { describeAppError } from '#domain/Errors'
+import { parseFilename } from '#domain/FfuDocument'
+import { Embeddings } from '../ai/Embeddings.ts'
+import { DocumentStore } from '../documents/DocumentStore.ts'
+import { type FileId, type IngestFile, IngestJobs } from './IngestJobs.ts'
 import { PdfText } from './PdfText.ts'
 
-/** Turns an uploaded file into a stored document with extracted text. */
 export class Ingest extends Context.Service<
   Ingest,
   {
-    /** Extract and store an uploaded PDF. The upload is deleted afterwards, whether or not this succeeds. */
-    pdf(upload: {
-      readonly filename: string
-      readonly storageId: StorageId
-    }): Effect.Effect<string, UploadNotFound | PdfExtractionError>
+    /**
+     * Process one queued file and record the outcome on it (done, or failed with a reason).
+     * Never fails: per-file problems are data for the UI, not errors for the caller.
+     */
+    processFile(fileId: FileId): Effect.Effect<void>
   }
 >()('ffu-analyzer-ts/server/ingest/Ingest') {
-  static readonly layer: Layer.Layer<Ingest, never, DocumentStore | PdfText> = Layer.effect(
+  static readonly layer: Layer.Layer<Ingest, never, DocumentStore | PdfText | Embeddings | IngestJobs> = Layer.effect(
     Ingest,
     Effect.gen(function* () {
       const store = yield* DocumentStore
       const pdfText = yield* PdfText
+      const embeddings = yield* Embeddings
+      const jobs = yield* IngestJobs
+
+      const pipeline = Effect.fn('Ingest.pipeline')(function* (file: IngestFile) {
+        const bytes = yield* store.readUpload(file.upload)
+        const pages = (yield* pdfText.extractPages({ filename: file.filename, bytes })).map(({ page, text }) => ({
+          page,
+          text: normalizeText(text),
+        }))
+        const chunks = chunkPages(pages)
+        const vectors = yield* embeddings.embedAll(chunks.map((chunk) => chunk.text))
+        return yield* store.save({
+          jobId: file.jobId,
+          ref: parseFilename(file.filename),
+          pages,
+          chunks: chunks.map((chunk, i) => ({ ...chunk, embedding: vectors[i] ?? [] })),
+        })
+      })
 
       return Ingest.of({
-        pdf: Effect.fn('Ingest.pdf')(
-          function* ({ filename, storageId }) {
-            const bytes = yield* store.readUpload(storageId)
-            const text = yield* pdfText.extract({ filename, bytes })
-            const documentId = yield* store.save({ filename, text })
-            yield* Effect.logInfo(`Processed ${filename}`)
-            return documentId
-          },
-          (effect, { storageId }) => Effect.ensuring(effect, store.deleteUpload(storageId)),
-        ),
+        processFile: Effect.fn('Ingest.processFile')(function* (fileId) {
+          const found = yield* jobs.findFile(fileId)
+          if (Option.isNone(found)) return yield* Effect.logInfo(`Skipping ${fileId}: its job was replaced`)
+          const file = found.value
+          yield* Effect.annotateCurrentSpan({ filename: file.filename })
+          yield* jobs.setStatus(fileId, { status: 'processing', error: null, documentId: null })
+
+          const exit = yield* pipeline(file).pipe(Effect.ensuring(store.deleteUpload(file.upload)), Effect.exit)
+
+          if (Exit.isSuccess(exit)) {
+            if (Option.isNone(exit.value)) return yield* Effect.logInfo(`Discarded ${file.filename}: job replaced`)
+            yield* Effect.logInfo(`Processed ${file.filename}`)
+            return yield* jobs.setStatus(fileId, { status: 'done', error: null, documentId: exit.value.value })
+          }
+          const error = Cause.findErrorOption(exit.cause)
+          if (Option.isNone(error)) yield* Effect.logError(`Processing ${file.filename} crashed`, exit.cause)
+          yield* jobs.setStatus(fileId, {
+            status: 'failed',
+            error: Option.match(error, { onNone: () => 'Unexpected server error', onSome: describeAppError }),
+            documentId: null,
+          })
+        }),
       })
     }),
   )

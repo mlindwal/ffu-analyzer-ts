@@ -12,7 +12,7 @@
  */
 
 import { ConvexError, type Value } from 'convex/values'
-import { Cause, Effect, Exit, Layer, Option, Schema } from 'effect'
+import { Cause, Console, Effect, Exit, Layer, Option, Schema } from 'effect'
 import type { AppError } from '#domain/Errors'
 import { AppError as AppErrorSchema, InternalError } from '#domain/Errors'
 import type {
@@ -37,8 +37,16 @@ export const exitToConvex = <A>(exit: Exit.Exit<A, AppError>): A => {
 const logDefects = <A, E, R>(program: Effect.Effect<A, E, R>) =>
   program.pipe(Effect.tapCause((cause) => (Cause.hasFails(cause) ? Effect.void : Effect.logError(cause))))
 
+/**
+ * Convex installs a fresh `console` per invocation and only shows what goes through it, while
+ * Effect's `Console` reference remembers the first one it saw. Provide the current one each run,
+ * or every `Effect.log*` after the first invocation silently disappears.
+ */
+const withInvocationConsole = <A, E, R>(program: Effect.Effect<A, E, R>) =>
+  Effect.provideService(program, Console.Console, globalThis.console)
+
 const run = <A, E extends AppError>(program: Effect.Effect<A, E>): Promise<A> =>
-  Effect.runPromiseExit(logDefects(program)).then(exitToConvex)
+  Effect.runPromiseExit(withInvocationConsole(logDefects(program))).then(exitToConvex)
 
 export const runQuery = <A, E extends AppError>(
   ctx: ConvexQueryCtx,

@@ -98,6 +98,13 @@ rules: `tsconfig.json` (Node, no DOM), `src/web/tsconfig.json` (DOM, no Node), `
 - `'use node'` only in files that need Node (PDF parsing, OpenAI SDK). Those files may export actions only.
 - Documents are capped at 1 MiB, so large text goes to file storage (`ctx.storage`). See `convex/schema.ts`.
 - Use real `Id<'table'>` values for references, never array positions.
+- Data written by ingestion is scoped to an `ingestJobs` row. Queries only read the newest job; a new job
+  hides older data at once and `ingestJobs.cleanupStale` deletes it in batches. Keep that invariant.
+- Actions call mutations through `withWriteRetry` (`src/server/convex/writeRetry.ts`): parallel ingest
+  exceeds the deployment's write rate, and Convex rejects instead of queueing. Keep batches small.
+- Logs: `Effect.log*` shows up in `npx convex logs` (the runner provides each invocation's console).
+- `npx convex dev` reloads on changes under `convex/`; after editing only `src/server`, touch an endpoint
+  file if the running deployment still behaves like the old code.
 - Secrets live in the deployment: `npx convex env set OPENAI_API_KEY …`. Never put them in `.env*` or code.
 
 ## Effect UI conventions (`src/web`)
@@ -111,7 +118,7 @@ Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_compositi
 - Folder layout follows `02_composition/70_project-structure.ts`: `queries/`, `kit/`, `components/`,
   feature folders (`chat/`, `ingest/`), `pages/`. `backend/Convex.ts` is the platform service for all
   Convex calls (`query`/`mutation`/`action` as Effects, `watch` as a Stream). Live data is a
-  `Query.StreamService` over `convex.watch` (see `queries/LiveDocuments.ts`).
+  `Query.StreamService` over `convex.watch` (see `queries/LiveIngestProgress.ts`).
 - Stories and Scenes use the `…NoDeps` component; supply query results with `s.loaded(name, value)`.
 - Test `update` with `Story`, the view with `Scene`, and only a few `Play`s (`10_testing/LLMS.md`).
 
@@ -119,8 +126,10 @@ Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_compositi
 
 - Colocate tests as `*.test.ts`. Use `@effect/vitest` (`it.effect`, `it.effect.prop`) and `assert`.
 - Tests never touch the network or a real Convex deployment. Fakes available:
-  `DocumentStore.layerMemory`, `PdfText.layerTest`, `ScriptedLanguageModel.layer([...turns])`
-  (records prompts in `ScriptedPrompts`), `Convex.layerTest({ 'chat:ask': … })` for the browser.
+  `DocumentStore.layerMemory` (+ `DocumentStoreMemory`), `IngestJobs.layerMemory` (+ `IngestJobsMemory`),
+  `PdfText.layerTest` (pages split on `\f`), `Embeddings.layerTest()` (bag-of-words vectors),
+  `ScriptedLanguageModel.layer([...turns])` (records prompts in `ScriptedPrompts`),
+  `Convex.layerTest({ 'chat:ask': … })` for the browser. Retries and backoff: fork, then `TestClock.adjust`.
 - Compare failures with `Effect.flip` + `deepStrictEqual`, not whole `Exit`s (those carry stack annotations).
 - Domain logic gets table tests on **real FFU filenames/text** plus a property test where it makes sense.
   Pattern: `src/domain/FfuDocument.test.ts`.

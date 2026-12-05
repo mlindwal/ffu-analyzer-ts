@@ -11,6 +11,8 @@
 import type * as chat from "../chat.js";
 import type * as documents from "../documents.js";
 import type * as ingest from "../ingest.js";
+import type * as ingestJobs from "../ingestJobs.js";
+import type * as validators from "../validators.js";
 
 import type {
   ApiFromModules,
@@ -22,6 +24,8 @@ declare const fullApi: ApiFromModules<{
   chat: typeof chat;
   documents: typeof documents;
   ingest: typeof ingest;
+  ingestJobs: typeof ingestJobs;
+  validators: typeof validators;
 }>;
 
 /**

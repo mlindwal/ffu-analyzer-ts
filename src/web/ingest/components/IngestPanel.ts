@@ -1,34 +1,38 @@
+/**
+ * Choose the FFU's PDFs, upload them to Convex storage and start a server-side
+ * ingest job. Processing (extraction, chunking, embeddings) runs on the server,
+ * so it survives a closed tab; the panel only watches its progress.
+ */
 import { Effect, Schema } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, UiSchema } from 'effect/ui'
-import { Html } from 'effect/ui/html'
+import { Html, HtmlFiles } from 'effect/ui/html'
+import type { IngestProgress } from '#domain/Document'
 import { type AppError, describeAppError, InternalError } from '#domain/Errors'
 import { api } from '../../../../convex/_generated/api.js'
 import type { Id } from '../../../../convex/_generated/dataModel.js'
 import { Convex } from '../../backend/Convex.ts'
-import { LiveDocuments } from '../../queries/LiveDocuments.ts'
+import { LiveIngestProgress } from '../../queries/LiveIngestProgress.ts'
 
-/** A PDF the app can fetch by URL, e.g. one bundled by Vite from `data/`. */
-export const SourceFile = Schema.Struct({ filename: Schema.String, url: Schema.String })
-export type SourceFile = typeof SourceFile.Type
-
-export const FileFailure = Schema.Struct({ filename: Schema.String, reason: Schema.String })
-export type FileFailure = typeof FileFailure.Type
+// A File is not plain data: it travels in messages and Command args, never in the Model.
+const Files = Schema.Array(Schema.instanceOf(File))
 
 export const IngestPanelMessage = UiSchema.TaggedEnum({
-  ClickedProcess: {},
-  SucceededProcessFfu: { processed: Schema.Number, failures: Schema.Array(FileFailure) },
-  FailedProcessFfu: { reason: Schema.String },
+  ChoseFiles: { files: Files },
+  SucceededUpload: {},
+  FailedUpload: { reason: Schema.String },
 })
 
-const UPLOAD_CONCURRENCY = 8
+const UPLOAD_CONCURRENCY = 6
 
 const UploadResponse = Schema.Struct({ storageId: Schema.String })
 
-/** Replaces all documents with the given files: clear, then upload and extract each (8 at a time). */
-export class ProcessFfu extends Command.Service<ProcessFfu>()('ffu-analyzer-ts/web/ingest/components/ProcessFfu', {
-  args: { files: Schema.Array(SourceFile) },
+const isPdf = (file: File) => file.name.toLowerCase().endsWith('.pdf')
+
+/** Uploads every file, then starts one ingest job for all of them (replacing the current documents). */
+export class UploadFfu extends Command.Service<UploadFfu>()('ffu-analyzer-ts/web/ingest/components/UploadFfu', {
+  args: { files: Files },
   success: IngestPanelMessage,
   mode: 'queue',
 }) {
@@ -37,112 +41,91 @@ export class ProcessFfu extends Command.Service<ProcessFfu>()('ffu-analyzer-ts/w
       const convex = yield* Convex
       const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
 
-      const httpError = (error: { readonly message: string }): AppError => new InternalError({ message: error.message })
-
-      const processFile = Effect.fn('ProcessFfu.processFile')(function* (file: SourceFile) {
-        const bytes = yield* http.get(file.url).pipe(
-          Effect.flatMap((response) => response.arrayBuffer),
-          Effect.mapError(httpError),
-        )
+      const upload = Effect.fn('UploadFfu.upload')(function* (file: File) {
+        const failed = (error: { readonly message: string }): AppError =>
+          new InternalError({ message: `Uploading ${file.name} failed: ${error.message}` })
+        const bytes = yield* HtmlFiles.readAsBytes(file).pipe(Effect.mapError(failed))
         const uploadUrl = yield* convex.mutation(api.documents.generateUploadUrl, {})
         const { storageId } = yield* http
-          .execute(
-            HttpClientRequest.post(uploadUrl).pipe(
-              HttpClientRequest.bodyUint8Array(new Uint8Array(bytes), 'application/pdf'),
-            ),
-          )
-          .pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(UploadResponse)), Effect.mapError(httpError))
-        // Convex upload URLs answer with a storage id; the action validates it again with v.id('_storage').
-        yield* convex.action(api.ingest.pdf, { filename: file.filename, storageId: storageId as Id<'_storage'> })
+          .execute(HttpClientRequest.post(uploadUrl).pipe(HttpClientRequest.bodyUint8Array(bytes, 'application/pdf')))
+          .pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(UploadResponse)), Effect.mapError(failed))
+        // Convex upload URLs answer with a storage id; `ingestJobs.start` validates it with v.id('_storage').
+        return { filename: file.name, upload: storageId as Id<'_storage'> }
       })
 
       return ({ files }) =>
-        Effect.gen(function* () {
-          yield* convex.mutation(api.documents.clear, {})
-          const failures = yield* Effect.forEach(
-            files,
-            (file) =>
-              processFile(file).pipe(
-                Effect.match({
-                  onSuccess: () => [],
-                  onFailure: (error): Array<FileFailure> => [
-                    { filename: file.filename, reason: describeAppError(error) },
-                  ],
-                }),
-              ),
-            { concurrency: UPLOAD_CONCURRENCY },
-          ).pipe(Effect.map((results) => results.flat()))
-          return IngestPanelMessage.SucceededProcessFfu({ processed: files.length - failures.length, failures })
-        }).pipe(
-          Effect.catch((error) =>
-            Effect.succeed(IngestPanelMessage.FailedProcessFfu({ reason: describeAppError(error) })),
-          ),
+        Effect.forEach(files, upload, { concurrency: UPLOAD_CONCURRENCY }).pipe(
+          Effect.flatMap((uploads) => convex.mutation(api.ingestJobs.start, { files: uploads })),
+          Effect.as(IngestPanelMessage.SucceededUpload()),
+          Effect.catch((error) => Effect.succeed(IngestPanelMessage.FailedUpload({ reason: describeAppError(error) }))),
         )
     }),
   )
 }
 
+const statusLine = (progress: IngestProgress | null): string => {
+  if (progress === null) return 'No FFU processed yet. Choose its PDF files to start.'
+  const done = progress.files.filter((f) => f.status === 'done').length
+  const failed = progress.files.filter((f) => f.status === 'failed').length
+  const finished = done + failed
+  return finished < progress.total
+    ? `Processing… ${finished} of ${progress.total} files`
+    : `${done} of ${progress.total} files processed${failed > 0 ? `, ${failed} failed` : ''}`
+}
+
 export const IngestPanelNoDeps = Html.component({
   name: 'IngestPanel',
-  props: Schema.Struct({ files: Schema.Array(SourceFile) }),
-  model: Schema.Struct({
-    outcome: Schema.NullOr(
-      Schema.Union([
-        Schema.Struct({ ok: Schema.Literal(true), processed: Schema.Number, failures: Schema.Array(FileFailure) }),
-        Schema.Struct({ ok: Schema.Literal(false), reason: Schema.String }),
-      ]),
-    ),
-  }),
+  model: Schema.Struct({ uploadError: Schema.NullOr(Schema.String) }),
   message: IngestPanelMessage,
   queries: {
-    documents: { query: LiveDocuments, args: () => ({}) },
+    progress: { query: LiveIngestProgress, args: () => ({}) },
   },
 }).make({
-  init: () => ({ outcome: null }),
+  init: () => ({ uploadError: null }),
   update: {
-    ClickedProcess: ($) => $.evolve({ outcome: null }).run(ProcessFfu.make({ files: $.props.files })),
-    SucceededProcessFfu: ($, { processed, failures }) => $.evolve({ outcome: { ok: true, processed, failures } }),
-    FailedProcessFfu: ($, { reason }) => $.evolve({ outcome: { ok: false, reason } }),
+    ChoseFiles: ($, { files }) => {
+      const pdfs = files.filter(isPdf)
+      return pdfs.length === 0 ? $.model : $.evolve({ uploadError: null }).run(UploadFfu.make({ files: pdfs }))
+    },
+    SucceededUpload: ($) => $.model,
+    FailedUpload: ($, { reason }) => $.evolve({ uploadError: reason }),
   },
   view: (h, model) => {
-    const processing = h.isRunning(ProcessFfu)
-    const total = h.props.files.length
-    const count = AsyncResult.match(h.queries.documents, {
-      onInitial: () => null,
-      onFailure: () => null,
-      onSuccess: ({ value }) => value.length,
+    const uploading = h.isRunning(UploadFfu)
+    const failures = AsyncResult.match(h.queries.progress, {
+      onInitial: () => [],
+      onFailure: () => [],
+      onSuccess: ({ value }) => value?.files.filter((f) => f.status === 'failed') ?? [],
     })
-    const outcome = model.outcome
     return h.section.class('panel', 'ingest').children(
-      h.button
-        .attr('type', 'button')
-        .disabled(processing || total === 0)
-        .on('click', IngestPanelMessage.ClickedProcess())
-        .children(processing ? 'Processing…' : 'Process FFU'),
+      h.label.class('button', uploading ? 'disabled' : 'enabled').children(
+        uploading ? 'Uploading…' : 'Choose FFU PDFs',
+        h.input
+          .attrs({ type: 'file', accept: '.pdf,application/pdf' })
+          .prop('multiple', true)
+          .class('visually-hidden')
+          .disabled(uploading)
+          .value('')
+          .on('change', ({ files }) => IngestPanelMessage.ChoseFiles({ files })),
+      ),
       h.p
         .class('status')
         .attr('role', 'status')
         .children(
-          count === null
-            ? 'Connecting…'
-            : processing
-              ? `Processed ${count} of ${total} files`
-              : `${count} document(s) processed${total === 0 ? ' (no PDFs found in data/)' : ''}`,
+          AsyncResult.match(h.queries.progress, {
+            onInitial: () => 'Connecting…',
+            onFailure: ({ cause }) => `Could not load progress: ${String(cause)}`,
+            onSuccess: ({ value }) => statusLine(value),
+          }),
         ),
-      outcome !== null &&
-        !outcome.ok &&
-        h.p.class('error').attr('role', 'alert').children(`Processing failed: ${outcome.reason}`),
-      outcome?.ok &&
-        outcome.failures.length > 0 &&
-        h.div
+      model.uploadError !== null && h.p.class('error').attr('role', 'alert').children(model.uploadError),
+      failures.length > 0 &&
+        h.ul
           .class('error')
           .attr('role', 'alert')
-          .children(
-            h.p.children(`${outcome.failures.length} of ${total} files failed:`),
-            h.ul.children(...outcome.failures.map((f) => h.li.key(f.filename).children(`${f.filename}: ${f.reason}`))),
-          ),
+          .children(...failures.map((f) => h.li.key(f.filename).children(`${f.filename}: ${f.error ?? 'failed'}`))),
     )
   },
 })
 
-export const IngestPanel = IngestPanelNoDeps.pipe(Component.provide([ProcessFfu.layer, LiveDocuments.layer]))
+export const IngestPanel = IngestPanelNoDeps.pipe(Component.provide([UploadFfu.layer, LiveIngestProgress.layer]))

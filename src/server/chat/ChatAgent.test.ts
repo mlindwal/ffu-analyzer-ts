@@ -7,8 +7,8 @@ import { DocumentStore } from '../documents/DocumentStore.ts'
 import { ChatAgent, MAX_TOOL_STEPS } from './ChatAgent.ts'
 
 const documents = [
-  { filename: '09.1 AF Ekalunds Industriområde.pdf', text: 'Anbud ska vara inlämnat senast 2025-06-02.' },
-  { filename: '13.3 PM Geoteknik.pdf', text: 'Lera och silt.' },
+  { filename: '09.1 AF Ekalunds Industriområde.pdf', pages: ['Anbud ska vara inlämnat senast 2025-06-02.'] },
+  { filename: '13.3 PM Geoteknik.pdf', pages: ['Lera och silt.'] },
 ]
 
 const testLayer = (script: ReadonlyArray<ScriptedTurn>) =>
@@ -47,7 +47,7 @@ describe('ChatAgent', () => {
       assert.strictEqual(prompts.length, 2)
       const [result] = toolResults(prompts[1])
       assert.strictEqual(result?.isFailure, false)
-      assert.strictEqual(result?.result, documents[0]?.text)
+      assert.strictEqual(result?.result, '--- Sida 1 ---\nAnbud ska vara inlämnat senast 2025-06-02.')
     }).pipe(
       Effect.provide(
         testLayer([

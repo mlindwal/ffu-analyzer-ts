@@ -25,14 +25,20 @@ measures it. Quality over breadth: if time runs short, cut from the bottom of ea
 - [x] LEGACY lists removed
 - [x] Verified end-to-end locally: `npx convex run chat:ask` answers via a `read_document` tool call
 
-Known gaps carried forward: Vite bundles `data/*.pdf` into `dist/` (must not ship in a public deploy, fix in
-Phase 2); no streaming; chat history lives only in the browser.
+Known gaps carried forward: no streaming; chat history lives only in the browser.
 
-## Phase 2: Ingestion
+## Phase 2: Ingestion ✅
 
-- [ ] Per-page extraction → `pages` + `chunks` tables; embeddings with retry `Schedule` + bounded concurrency
-- [ ] Server-side ingest job with progress (`ingestJobs`), client only uploads
-- [ ] Persist `FfuDocumentRef` (revision metadata) per document
+- [x] Per-page extraction → `pages` + `chunks` tables; embeddings with retry `Schedule` + bounded concurrency
+- [x] Server-side ingest job with progress (`ingestJobs`/`ingestFiles`), client only uploads (file picker)
+- [x] Persist `FfuDocumentRef` (revision metadata) per document; `isLatest` flags superseded revisions
+- [x] Job-scoped data: a new job hides the old one at once, `cleanupStale` deletes it in batches
+- [x] `npm run seed` uploads `data/` to any deployment; PDFs no longer end up in `dist/`
+
+Verified on the real FFU (local deployment): 28/28 files, 566 pages, 710 chunks; superseded revisions of
+6.3 and 10.1 detected; the chat agent cites page numbers. Write-rate rejections under load are retried.
+
+The chat agent still reads whole documents (`read_document`); retrieval over `chunks` is Phase 3.
 
 ## Phase 3: Retrieval and grounded chat
 

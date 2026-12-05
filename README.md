@@ -38,6 +38,8 @@ npm run dev
 npm run check       # typecheck + lint + test + build (also runs as pre-commit hook and in CI)
 npm run test:watch
 npm run lint:fix
+npm run seed        # upload every PDF under data/ to the deployment in .env.local and start an ingest job
+npm run seed -- KFU # only files whose name contains "KFU"
 ```
 
 Architecture, layer rules and conventions: [AGENTS.md](AGENTS.md). Roadmap: [docs/PLAN.md](docs/PLAN.md).

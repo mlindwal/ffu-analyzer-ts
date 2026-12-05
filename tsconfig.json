@@ -5,6 +5,6 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["src/domain", "src/server", "scripts", "test", "*.config.ts"],
+  "include": ["src/domain", "src/server", "scripts", "evals", "test", "*.config.ts"],
   "exclude": ["src/web"]
 }

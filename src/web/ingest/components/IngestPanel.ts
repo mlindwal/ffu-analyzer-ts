@@ -93,6 +93,11 @@ export const IngestPanelNoDeps = Html.component({
   },
   view: (h, model) => {
     const uploading = h.isRunning(UploadFfu)
+    const hasDocuments = AsyncResult.match(h.queries.progress, {
+      onInitial: () => false,
+      onFailure: () => false,
+      onSuccess: ({ value }) => value !== null && value.total > 0,
+    })
     const failures = AsyncResult.match(h.queries.progress, {
       onInitial: () => [],
       onFailure: () => [],
@@ -100,7 +105,7 @@ export const IngestPanelNoDeps = Html.component({
     })
     return h.section.class('panel', 'ingest').children(
       h.label.class('button', uploading ? 'disabled' : 'enabled').children(
-        uploading ? 'Uploading…' : 'Choose FFU PDFs',
+        uploading ? 'Uploading…' : hasDocuments ? 'Replace FFU PDFs' : 'Choose FFU PDFs',
         h.input
           .attrs({ type: 'file', accept: '.pdf,application/pdf' })
           .prop('multiple', true)
@@ -119,6 +124,9 @@ export const IngestPanelNoDeps = Html.component({
             onSuccess: ({ value }) => statusLine(value),
           }),
         ),
+      hasDocuments &&
+        !uploading &&
+        h.p.class('hint').children('Choosing files replaces all current documents and conversations.'),
       model.uploadError !== null && h.p.class('error').attr('role', 'alert').children(model.uploadError),
       failures.length > 0 &&
         h.ul

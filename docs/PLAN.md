@@ -66,9 +66,22 @@ excavation quantities changed, the agent compared old and revised pages and the 
 Verified in headless Chrome against the local deployment: a question about sysselsättningskrav gave a
 Markdown answer with 9 chips; the first opened AF at page 27; no console errors.
 
-## Phase 5: Evals
+## Phase 5: Evals ✅
 
-- [ ] 10–15 golden questions with expected source pages; retrieval recall + LLM-judge correctness
+- [x] 10 golden questions (`evals/cases.ts`), checked by hand against the PDFs: expected file + page and
+      short fact patterns; one unanswerable question that must be declined
+- [x] Deterministic scoring (`evals/score.ts`, unit-tested): page hit, file hit, fact recall, pass
+- [x] `npm run eval` runs them through the real `chat:ask` and refuses results if the FFU changed mid-run
+- [ ] LLM-judge correctness: not needed yet, regex facts are unambiguous for these questions
+
+What the evals found and fixed:
+
+- Filenames from macOS are NFD; they never matched NFC strings. Names are now normalized at ingestion.
+- The agent once claimed "no exact completion date" from a search excerpt that stopped just before it.
+  The prompt now requires reading the full page before stating dates/amounts or that something is missing.
+  Before: 29/30 on clean runs. After: 35/35 (5 targeted runs + 2 full runs). Small sample; rerun after changes.
+- Picking one file silently replaced the whole FFU (it happened mid-eval). The panel now says so, and the
+  button reads "Replace FFU PDFs" once documents exist.
 
 ## Phase 6: Deploy and write-up
 

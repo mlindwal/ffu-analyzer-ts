@@ -49,8 +49,13 @@ const SECTION = /^(\d{1,2}(?:\.\d{1,2})*)\s+(?:-\s+)?(.+)$/
 
 const toDate = (raw: string | undefined): IsoDate | null => Option.getOrNull(decodeIsoDate(raw))
 
-/** Parse an FFU filename. Total: every filename yields a ref, unknown shapes become `other`. */
-export const parseFilename = (filename: string): FfuDocumentRef => {
+/**
+ * Parse an FFU filename. Total: every filename yields a ref, unknown shapes become `other`.
+ * The name is normalized to NFC: macOS hands out decomposed names ("a" + "¨"), which would
+ * otherwise never compare equal to the same name typed or produced elsewhere.
+ */
+export const parseFilename = (rawFilename: string): FfuDocumentRef => {
+  const filename = rawFilename.normalize('NFC')
   const stem = filename.replace(EXTENSION, '').trim()
 
   const memo = CHANGE_MEMO.exec(stem)

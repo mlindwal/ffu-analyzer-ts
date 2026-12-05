@@ -92,6 +92,7 @@ export const systemPrompt = (documents: ReadonlyArray<DocumentSummary>): string 
     'Answer only from the documents. Find evidence with search_documents and read_pages before answering; never rely on memory.',
     `After every factual claim, cite the page it comes from as [[<document id>:<page>]], e.g. ${citationMarker(documents[0]?.id ?? 'k57abc', 3)}. Only cite pages a tool returned to you.`,
     'Change memos (Ändrings-PM, KFU) amend earlier documents: check them when a requirement may have changed, and prefer the latest revision over superseded ones. Say so when sources conflict.',
+    'Search results are short excerpts that can stop mid-section. Before stating a date, amount or requirement, and before saying the documents lack something, read the full page(s) with read_pages.',
     'If the documents do not answer the question, say that plainly instead of guessing.',
     'Answer in the language of the question, concisely, with lists where they help.',
     '',

@@ -25,7 +25,14 @@ export const startJob = Effect.fn('IngestQueries.startJob')(function* (
     (file) =>
       Effect.gen(function* () {
         const fileId = yield* Effect.promise(() =>
-          ctx.db.insert('ingestFiles', { jobId, ...file, status: 'queued', error: null, documentId: null }),
+          ctx.db.insert('ingestFiles', {
+            jobId,
+            filename: file.filename.normalize('NFC'),
+            upload: file.upload,
+            status: 'queued',
+            error: null,
+            documentId: null,
+          }),
         )
         yield* Effect.promise(() => ctx.scheduler.runAfter(0, internal.ingest.processFile, { fileId }))
       }),

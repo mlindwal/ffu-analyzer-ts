@@ -7,3 +7,6 @@ data/
 dist
 coverage
 *.tsbuildinfo
+
+# Eval reports contain document text
+evals/results/

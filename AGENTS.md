@@ -143,9 +143,17 @@ Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_compositi
 - Domain logic gets table tests on **real FFU filenames/text** plus a property test where it makes sense.
   Pattern: `src/domain/FfuDocument.test.ts`.
 
+## Evals
+
+After changing the prompt, tools, retrieval or chunking, run `npm run eval` (needs a seeded deployment,
+costs OpenAI calls) and compare with the last result in `docs/PLAN.md`. Add a case to `evals/cases.ts` for
+every wrong answer you fix: question, expected file + page, short fact patterns.
+
 ## Data and secrets
 
 - `data/` (the FFU package) is gitignored. Never commit tender documents or derived text.
+  Eval cases may name files, pages and short facts (a date, an amount), never quoted passages.
+  Eval reports contain answers, so `evals/results/` is gitignored too.
 - The OpenAI key is personal. Never print it, log it, or write it to a file.
 
 ## Unstable APIs

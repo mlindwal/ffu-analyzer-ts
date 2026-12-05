@@ -79,4 +79,12 @@ describe('latestRevisions', () => {
     const [kfu1, kfu2] = ['KFU 1 Ändrings PM 2025-05-13.pdf', 'KFU 2 Ändrings PM 2025-05-21.pdf'].map(parseFilename)
     assert.notStrictEqual(kfu1 && revisionKey(kfu1), kfu2 && revisionKey(kfu2))
   })
+
+  it('normalizes decomposed (macOS) filenames to NFC', () => {
+    const decomposed = '13.7 Sysselsättningskrav.pdf'.normalize('NFD')
+    const ref = parseFilename(decomposed)
+    assert.strictEqual(ref.filename, '13.7 Sysselsättningskrav.pdf')
+    assert.strictEqual(ref.title, 'Sysselsättningskrav')
+    assert.isTrue(ref.filename.includes('Sysselsättningskrav'))
+  })
 })

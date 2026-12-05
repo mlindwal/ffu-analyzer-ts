@@ -1,4 +1,7 @@
-/** The current documents grouped by section, with superseded revisions marked. Opening one shows it in the viewer. */
+/**
+ * The current documents grouped by section, with superseded revisions marked. Opening one shows it in the
+ * viewer; the one the viewer shows is highlighted, and clicking it again closes the viewer.
+ */
 import { Schema } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
 import { Component, UiSchema } from 'effect/ui'
@@ -14,6 +17,7 @@ export const DocumentListMessage = UiSchema.TaggedEnum({
 
 export const DocumentListEvent = UiSchema.TaggedEnum({
   OpenedDocument: { source: PageRef },
+  ClosedDocument: {},
 })
 
 const details = (doc: DocumentSummary) =>
@@ -34,6 +38,8 @@ const documentName = (doc: DocumentSummary, inRevisionGroup: boolean) =>
 
 export const DocumentListNoDeps = Html.component({
   name: 'DocumentList',
+  /** The document the viewer shows, if any. */
+  props: Schema.Struct({ openDocumentId: Schema.NullOr(Schema.String) }),
   model: Schema.Struct({}),
   message: DocumentListMessage,
   events: DocumentListEvent,
@@ -43,14 +49,28 @@ export const DocumentListNoDeps = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    ClickedDocument: ($, { source }) => $.emit(DocumentListEvent.OpenedDocument({ source })),
+    ClickedDocument: ($, { source }) =>
+      $.emit(
+        source.documentId === $.props.openDocumentId
+          ? DocumentListEvent.ClosedDocument()
+          : DocumentListEvent.OpenedDocument({ source }),
+      ),
   },
   view: (h) =>
     h.nav
       .class('panel', 'documents')
       .attr('aria-label', 'Documents')
       .children(
-        h.h2.children('Documents'),
+        h.h2.children(
+          'Documents ',
+          AsyncResult.match(h.queries.documents, {
+            onInitial: () => null,
+            onFailure: () => null,
+            onSuccess: ({ value }) =>
+              value.length > 0 &&
+              h.span.class('count').attr('title', `${value.length} documents`).children(`${value.length}`),
+          }),
+        ),
         AsyncResult.match(h.queries.documents, {
           onInitial: () => h.p.class('status').children('Loading…'),
           onFailure: ({ cause }) => h.p.class('error').attr('role', 'alert').children(describeFailure(cause)),
@@ -70,11 +90,19 @@ export const DocumentListNoDeps = Html.component({
                           ...group.documents.map((doc) =>
                             h.li
                               .key(doc.id)
-                              .class('document', doc.isLatest ? 'latest' : 'superseded')
+                              .class(
+                                'document',
+                                doc.isLatest ? 'latest' : 'superseded',
+                                doc.id === h.props.openDocumentId && 'open',
+                              )
                               .children(
                                 h.button
                                   .attr('type', 'button')
-                                  .attr('title', doc.filename)
+                                  .attr(
+                                    'title',
+                                    doc.id === h.props.openDocumentId ? `Close ${doc.filename}` : doc.filename,
+                                  )
+                                  .attr('aria-current', doc.id === h.props.openDocumentId ? 'true' : 'false')
                                   .on(
                                     'click',
                                     DocumentListMessage.ClickedDocument({

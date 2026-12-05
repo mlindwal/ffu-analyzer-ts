@@ -31,8 +31,10 @@ const documents: ReadonlyArray<DocumentSummary> = [
 describe('DocumentList view', () => {
   it.effect('groups documents, marks superseded revisions and opens one at page 1', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(DocumentListNoDeps, {})
+      const s = yield* HtmlScene.make(DocumentListNoDeps, { openDocumentId: null })
       s.loaded('documents', documents)
+        .expect(Locator.className('count'))
+        .toHaveText('2')
         // Change memos get a group header; a section with a single document does not.
         .expect(Locator.tag('h3'))
         .toHaveCount(1)
@@ -49,10 +51,27 @@ describe('DocumentList view', () => {
 
   it.effect('says so when nothing has been processed', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(DocumentListNoDeps, {})
+      const s = yield* HtmlScene.make(DocumentListNoDeps, { openDocumentId: null })
       s.loaded('documents', [])
         .expect(Locator.text('No documents yet. Choose the PDFs of a tender package to start.'))
         .toExist()
+    }),
+  )
+
+  it.effect('highlights the open document and closes it on a second click', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(DocumentListNoDeps, { openDocumentId: 'd2' })
+      s.loaded('documents', documents)
+        .expect(Locator.className('open'))
+        .toHaveText(/KFU 1/)
+        .click(HtmlLocator.role('button', { name: /KFU 1/ }))
+        .emitted(DocumentListEvent.ClosedDocument())
+        .click(HtmlLocator.role('button', { name: /Ej prissatt/ }))
+        .emitted(
+          DocumentListEvent.OpenedDocument({
+            source: { documentId: 'd1', filename: '10.1 - Ej prissatt mängdbeskrivning Mark och VA.pdf', page: 1 },
+          }),
+        )
     }),
   )
 })

@@ -23,11 +23,16 @@ describe('ChatPanel view', () => {
       const s = yield* HtmlScene.make(ChatPanelNoDeps, {})
       s.loaded('project', null)
         .loaded('saved', null)
+        .expect(HtmlLocator.role('heading', { name: 'Conversation' }))
+        .toExist()
         .type(HtmlLocator.role('textbox', { name: 'Question' }), 'Vilka krav?')
         .click(HtmlLocator.role('button', { name: 'Send' }))
         .expectExact(AskQuestion.make({ threadId: null, message: 'Vilka krav?' }))
         .resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
         .loaded('messages', messages)
+        // Not saved yet (no project): the first question names it.
+        .expect(HtmlLocator.role('heading', { name: 'Vilka krav?' }))
+        .toExist()
         .expect(Locator.tag('strong'))
         .toHaveText('en heltidstjänst')
         .expect(Locator.tag('li').pipe(Locator.inside(Locator.tag('ul'))))
@@ -65,6 +70,9 @@ describe('ChatPanel view', () => {
         )
         .resolve(RecordHistory, Component.noop)
         .loaded('messages', [])
+        // The heading names the open conversation.
+        .expect(HtmlLocator.role('heading', { name: 'När är slutbesiktning?' }))
+        .toExist()
         .expect(HtmlLocator.role('button', { name: 'History (2)' }))
         .toHaveAttribute('aria-expanded', 'false')
     }),

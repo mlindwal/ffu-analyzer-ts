@@ -310,13 +310,20 @@ export const ChatPanelNoDeps = Html.component({
       onFailure: () => [],
       onSuccess: ({ value }) => (model.jobId === null ? [] : savedFor(value, model.jobId).conversations),
     })
+    // A saved conversation goes by its title; one that is just starting, by its first question.
+    const title =
+      conversations.find((c) => c.threadId === model.threadId && model.threadId !== null)?.title ??
+      messages.find((m) => m.role === 'user')?.content ??
+      model.asking
     const last = messages.at(-1)
     // The stored question shows up live before the answer; don't show it twice.
     const pendingQuestion =
       model.asking !== null && !(last?.role === 'user' && last.content === model.asking) ? model.asking : null
     return h.section.class('panel', 'chat').children(
       h.div.class('chat-header').children(
-        h.h2.children('Questions'),
+        title === null
+          ? h.h2.children('Conversation')
+          : h.h2.class('conversation-title').attr('title', title).children(title),
         h.div.class('chat-actions').children(
           conversations.length > 0 &&
             h.button

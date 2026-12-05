@@ -37,7 +37,7 @@ describe('DocumentList view', () => {
         .expect(Locator.tag('h3'))
         .toHaveCount(1)
         .expect(Locator.className('superseded'))
-        .toHaveText(/Ej prissatt mängdbeskrivning Mark och VA.*ersatt/)
+        .toHaveText(/Ej prissatt mängdbeskrivning Mark och VA.*Superseded/)
         .click(HtmlLocator.role('button', { name: /KFU 1/ }))
         .emitted(
           DocumentListEvent.OpenedDocument({
@@ -50,7 +50,9 @@ describe('DocumentList view', () => {
   it.effect('says so when nothing has been processed', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(DocumentListNoDeps, {})
-      s.loaded('documents', []).expect(Locator.text('No documents yet.')).toExist()
+      s.loaded('documents', [])
+        .expect(Locator.text('No documents yet. Choose the PDFs of a tender package to start.'))
+        .toExist()
     }),
   )
 })

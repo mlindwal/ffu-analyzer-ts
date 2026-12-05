@@ -105,7 +105,7 @@ export const IngestPanelNoDeps = Html.component({
     })
     return h.section.class('panel', 'ingest').children(
       h.label.class('button', uploading ? 'disabled' : 'enabled').children(
-        uploading ? 'Uploading…' : hasDocuments ? 'Replace FFU PDFs' : 'Choose FFU PDFs',
+        uploading ? 'Uploading…' : hasDocuments ? 'New project' : 'Choose FFU PDFs',
         h.input
           .attrs({ type: 'file', accept: '.pdf,application/pdf' })
           .prop('multiple', true)
@@ -126,7 +126,21 @@ export const IngestPanelNoDeps = Html.component({
         ),
       hasDocuments &&
         !uploading &&
-        h.p.class('hint').children('Choosing files replaces all current documents and conversations.'),
+        h.p.class('hint').children('Opening a new project replaces all current documents and conversations.'),
+      AsyncResult.match(h.queries.progress, {
+        onInitial: () => null,
+        onFailure: () => null,
+        onSuccess: ({ value }) => {
+          if (value === null || value.total === 0) return null
+          const finished = value.files.filter((f) => f.status === 'done' || f.status === 'failed').length
+          return finished < value.total
+            ? h.progress
+                .class('bar')
+                .attrs({ value: `${finished}`, max: `${value.total}` })
+                .attr('aria-label', 'Processing progress')
+            : null
+        },
+      }),
       model.uploadError !== null && h.p.class('error').attr('role', 'alert').children(model.uploadError),
       failures.length > 0 &&
         h.ul

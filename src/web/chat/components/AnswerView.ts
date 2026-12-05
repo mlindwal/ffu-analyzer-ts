@@ -20,7 +20,8 @@ export const AnswerView = <M>(
     h.button
       .attr('type', 'button')
       .class('cite')
-      .attr('title', `${citation.filename}, s. ${citation.page}`)
+      .attr('title', `${citation.filename}, p. ${citation.page}`)
+      .attr('aria-label', `Source ${citation.n}: ${citation.filename}, page ${citation.page}`)
       .on('click', options.onCite(citation))
       .children(`${citation.n}`)
 
@@ -58,7 +59,11 @@ export const SourceList = <M>(
             .attr('type', 'button')
             .class('source')
             .on('click', options.onCite(c))
-            .children(h.span.class('ref').children(`[${c.n}]`), ` ${c.filename}, s. ${c.page}`),
+            .children(
+              h.span.class('ref').children(`${c.n}`),
+              h.span.class('file').children(c.filename),
+              h.span.class('page').children(`p. ${c.page}`),
+            ),
         ),
       ),
     )

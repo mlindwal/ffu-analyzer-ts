@@ -51,8 +51,11 @@ The code is built for fast, safe change, by people and by AI agents:
   in CI against a staging deployment.
 - **Structured extraction**: deadlines, penalties, requirements and quantities as a reviewable checklist
   per FFU, each item with its citation.
-- **Several FFUs and access control**: today one deployment holds one FFU and anyone with the link can
-  replace it.
+- **Proper project management**: several projects side by side, sharing a project with colleagues, and
+  adding or removing files over time instead of replacing everything. A changed file set can invalidate
+  earlier answers, so the app should re-check conclusions drawn under the old documents and flag the
+  important changes to the user (a new KFU that moves a deadline, a revised quantity).
+- **Access control**: today anyone with the link can start a new project.
 - **OCR** for scanned pages (pages without a text layer are stored empty today).
 
 ## Getting started

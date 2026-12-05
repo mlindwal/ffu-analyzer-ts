@@ -17,7 +17,12 @@ export const DocumentListEvent = UiSchema.TaggedEnum({
 })
 
 const details = (doc: DocumentSummary) =>
-  [`${doc.pageCount} s.`, doc.revisedOn === null ? null : `rev. ${doc.revisedOn}`].filter((x) => x !== null).join(' · ')
+  [
+    `${doc.pageCount} ${doc.pageCount === 1 ? 'page' : 'pages'}`,
+    doc.revisedOn === null ? null : `rev. ${doc.revisedOn}`,
+  ]
+    .filter((x) => x !== null)
+    .join(' · ')
 
 /** Change memos by number; a section's only document by code and title; revisions by title alone. */
 const documentName = (doc: DocumentSummary, inRevisionGroup: boolean) =>
@@ -51,36 +56,45 @@ export const DocumentListNoDeps = Html.component({
           onFailure: ({ cause }) => h.p.class('error').attr('role', 'alert').children(describeFailure(cause)),
           onSuccess: ({ value }) =>
             value.length === 0
-              ? h.p.class('status').children('No documents yet.')
+              ? h.p.class('status').children('No documents yet. Choose the PDFs of a tender package to start.')
               : h.ul.class('groups').children(
-                  ...groupDocuments(value).map((group) =>
-                    h.li.key(group.key).children(
-                      // A section with one document is labelled by the document itself.
-                      (group.documents.length > 1 || !group.key.startsWith('section-')) && h.h3.children(group.label),
-                      h.ul.children(
-                        ...group.documents.map((doc) =>
-                          h.li
-                            .key(doc.id)
-                            .class('document', doc.isLatest ? 'latest' : 'superseded')
-                            .children(
-                              h.button
-                                .attr('type', 'button')
-                                .attr('title', doc.filename)
-                                .on(
-                                  'click',
-                                  DocumentListMessage.ClickedDocument({
-                                    source: { documentId: doc.id, filename: doc.filename, page: 1 },
-                                  }),
-                                )
-                                .children(
-                                  h.span.class('name').children(documentName(doc, group.documents.length > 1)),
-                                  h.span.class('meta').children(details(doc), !doc.isLatest && ' · ersatt'),
-                                ),
-                            ),
+                  ...groupDocuments(value).map((group) => {
+                    // A section with one document is labelled by the document itself.
+                    const headed = group.documents.length > 1 || !group.key.startsWith('section-')
+                    return h.li
+                      .key(group.key)
+                      .class('group', headed ? 'headed' : 'single')
+                      .children(
+                        headed && h.h3.children(group.label),
+                        h.ul.class('members').children(
+                          ...group.documents.map((doc) =>
+                            h.li
+                              .key(doc.id)
+                              .class('document', doc.isLatest ? 'latest' : 'superseded')
+                              .children(
+                                h.button
+                                  .attr('type', 'button')
+                                  .attr('title', doc.filename)
+                                  .on(
+                                    'click',
+                                    DocumentListMessage.ClickedDocument({
+                                      source: { documentId: doc.id, filename: doc.filename, page: 1 },
+                                    }),
+                                  )
+                                  .children(
+                                    h.span.class('name').children(documentName(doc, group.documents.length > 1)),
+                                    h.span
+                                      .class('meta')
+                                      .children(
+                                        details(doc),
+                                        !doc.isLatest && h.span.class('badge').children('Superseded'),
+                                      ),
+                                  ),
+                              ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
+                      )
+                  }),
                 ),
         }),
       ),

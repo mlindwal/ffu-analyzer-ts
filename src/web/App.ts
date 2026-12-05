@@ -27,7 +27,14 @@ export const App = Html.component({
     h.div
       .class('app', model.viewing === null ? 'no-viewer' : 'with-viewer')
       .children(
-        h.header.class('top').children(h.h1.children('FFU Analyzer')),
+        h.header
+          .class('top')
+          .children(
+            h.div.class('brand-mark').attr('aria-hidden', 'true').children('FFU'),
+            h.div
+              .class('brand')
+              .children(h.h1.children('FFU Analyzer'), h.p.children('Tender documents, answered with sources')),
+          ),
         h.div
           .class('sidebar')
           .children(

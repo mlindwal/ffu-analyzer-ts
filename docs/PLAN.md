@@ -81,7 +81,7 @@ What the evals found and fixed:
   The prompt now requires reading the full page before stating dates/amounts or that something is missing.
   Before: 29/30 on clean runs. After: 35/35 (5 targeted runs + 2 full runs). Small sample; rerun after changes.
 - Picking one file silently replaced the whole FFU (it happened mid-eval). The panel now says so, and the
-  button reads "Replace FFU PDFs" once documents exist.
+  button reads "New project" once documents exist.
 
 ## Phase 6: Deploy and write-up
 
@@ -89,5 +89,7 @@ What the evals found and fixed:
 - [x] Frontend on Cloudflare Workers static assets (`npm run deploy:web`):
       https://ffu-analyzer.marcus-7d8.workers.dev, checked in headless Chrome
 - [x] README: what / why / next
+- [x] UI polish: "New project" wording, rotating loading phrases with a shine (reduced-motion aware),
+      suggested first questions, progress bar, restyled panels, sources and viewer header
 - [ ] Decide on uploads in production (open, access code, or read-only)
 - [ ] Merge to main, push the private repo, invite reviewers

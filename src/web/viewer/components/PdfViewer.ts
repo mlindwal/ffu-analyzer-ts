@@ -35,7 +35,12 @@ export const PdfViewerNoDeps = Html.component({
       .attr('aria-label', 'Document viewer')
       .children(
         h.header.children(
-          h.h2.attr('title', source.filename).children(`${source.filename}, s. ${source.page}`),
+          h.div
+            .class('viewer-title')
+            .children(
+              h.h2.attr('title', source.filename).children(source.filename),
+              h.span.class('page-pill').children(`Page ${source.page}`),
+            ),
           h.button
             .attr('type', 'button')
             .class('secondary')

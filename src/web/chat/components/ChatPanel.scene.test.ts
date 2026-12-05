@@ -28,11 +28,11 @@ describe('ChatPanel view', () => {
         .toHaveText('en heltidstjänst')
         .expect(Locator.tag('li').pipe(Locator.inside(Locator.tag('ul'))))
         .toHaveText('Rapportering kvartalsvis')
-        .click(HtmlLocator.role('button', { name: '1' }))
+        .click(HtmlLocator.role('button', { name: 'Source 1: 13.7 Sysselsättningskrav.pdf, page 2' }))
         .emitted(
           ChatPanelEvent.OpenedCitation({ source: { documentId: 'doc-7', filename: citation.filename, page: 2 } }),
         )
-        .click(HtmlLocator.role('button', { name: '[1] 13.7 Sysselsättningskrav.pdf, s. 2' }))
+        .click(HtmlLocator.role('button', { name: /13\.7 Sysselsättningskrav\.pdf\s*p\. 2/ }))
         .emitted(
           ChatPanelEvent.OpenedCitation({ source: { documentId: 'doc-7', filename: citation.filename, page: 2 } }),
         )

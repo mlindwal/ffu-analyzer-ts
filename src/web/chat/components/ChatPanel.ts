@@ -32,6 +32,8 @@ export const ChatPanelMessage = UiSchema.TaggedEnum({
   /** Time to show the next loading phrase while an answer is on its way. */
   TickedThinking: {},
   SucceededAsk: { threadId: Schema.String },
+  /** The open thread's stored messages changed. */
+  LoadedMessages: {},
   ToggledHistory: {},
   ClickedSavedConversation: { threadId: Schema.String },
   /** The current project (ingest job) is known, or was replaced. */
@@ -121,6 +123,17 @@ const restoreActive = <S extends PanelState>(state: S, saved: SavedConversations
     ? state
     : { ...state, restored: true, threadId: state.threadId ?? savedFor(saved, state.jobId).active }
 
+/**
+ * Whether the thread already holds the answer to `question`. A thread that is gone (null) holds
+ * nothing more to wait for.
+ */
+const answerStored = (messages: ReadonlyArray<ChatMessage> | null | undefined, question: string | null) => {
+  if (messages === undefined) return false
+  if (messages === null || question === null) return true
+  const [asked, answer] = messages.slice(-2)
+  return asked?.role === 'user' && asked.content === question && answer?.role === 'assistant'
+}
+
 const startedLabel = (startedAt: number) =>
   DateTime.formatLocal(DateTime.makeUnsafe(startedAt), {
     month: 'short',
@@ -136,6 +149,8 @@ export const ChatPanelNoDeps = Html.component({
     threadId: Schema.NullOr(Schema.String),
     /** The question being answered, shown until the stored copy arrives. */
     asking: Schema.NullOr(Schema.String),
+    /** The server answered `asking`; it stays shown until the stored answer arrives (no blank list in between). */
+    answered: Schema.Boolean,
     /** Index into THINKING_PHRASES while asking. */
     thinkingStep: Schema.Number,
     error: Schema.NullOr(Schema.String),
@@ -151,6 +166,7 @@ export const ChatPanelNoDeps = Html.component({
     messages: {
       query: LiveThreadMessages,
       args: ({ model }) => (model.threadId === null ? undefined : { threadId: model.threadId }),
+      onChange: (result) => (AsyncResult.isSuccess(result) ? ChatPanelMessage.LoadedMessages() : undefined),
     },
     project: {
       query: LiveIngestProgress,
@@ -172,6 +188,7 @@ export const ChatPanelNoDeps = Html.component({
     draft: '',
     threadId: null,
     asking: null,
+    answered: false,
     thinkingStep: 0,
     error: null,
     jobId: null,
@@ -246,12 +263,19 @@ export const ChatPanelNoDeps = Html.component({
     TickedThinking: ($) => ($.model.asking === null ? $.model : $.evolve({ thinkingStep: (n) => n + 1 })),
     SucceededAsk: ($, { threadId }) => {
       const { jobId, asking } = $.model
-      const next = $.evolve({ threadId, asking: null })
+      // Same thread: the stored answer may already be here. A new thread's messages are still loading.
+      const stored =
+        threadId === $.model.threadId &&
+        answerStored(Option.getOrUndefined(AsyncResult.value($.queries.messages)), asking)
+      const next = $.evolve(stored ? { threadId, asking: null, answered: false } : { threadId, answered: true })
       return $.model.threadId === null && jobId !== null && asking !== null
         ? next.run(RecordHistory.make({ change: HistoryChange.cases.Started.make({ jobId, threadId, title: asking }) }))
         : next
     },
-    // Put the question back so the user can retry it.
+    LoadedMessages: ($) =>
+      $.model.answered && answerStored(Option.getOrUndefined(AsyncResult.value($.queries.messages)), $.model.asking)
+        ? $.evolve({ asking: null, answered: false })
+        : $.model,
     FailedAsk: ($, { question, reason, threadGone }) =>
       $.evolve({
         draft: question,

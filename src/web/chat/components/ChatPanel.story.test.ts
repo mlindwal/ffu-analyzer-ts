@@ -12,6 +12,7 @@ import {
   THINKING_PHRASES,
 } from './ChatPanel.ts'
 
+const turn = (id: string, role: 'user' | 'assistant', content: string) => ({ id, role, content, citations: [] })
 const progress = (jobId: string) => ({ jobId, total: 1, files: [] })
 const saved: SavedConversations = {
   jobId: 'job-1',
@@ -48,11 +49,22 @@ describe('ChatPanel', () => {
       assert.strictEqual(s.model.draft, '')
       assert.strictEqual(s.model.asking, 'Vad är sista anbudsdag?')
 
+      // The new thread's messages are still loading: keep showing the question, not an empty list.
       s.resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
+      assert.strictEqual(s.model.threadId, 'thread-1')
+      assert.strictEqual(s.model.asking, 'Vad är sista anbudsdag?')
+      assert.isTrue(s.model.answered)
+
+      // The stored question alone is not enough; the stored answer takes over.
+      s.loaded('messages', [turn('m1', 'user', 'Vad är sista anbudsdag?')])
+      assert.strictEqual(s.model.asking, 'Vad är sista anbudsdag?')
+      const first = [turn('m1', 'user', 'Vad är sista anbudsdag?'), turn('m2', 'assistant', '2025-06-10.')]
+      s.loaded('messages', first)
       assert.deepStrictEqual(s.model, {
         draft: '',
         threadId: 'thread-1',
         asking: null,
+        answered: false,
         thinkingStep: 0,
         error: null,
         jobId: null,
@@ -60,11 +72,14 @@ describe('ChatPanel', () => {
         historyOpen: false,
       })
 
-      s.loaded('messages', [])
-        .send(ChatPanelMessage.UpdatedDraft({ draft: 'Och vitet?' }))
+      // In the same thread the answer may be stored before the reply comes back.
+      s.send(ChatPanelMessage.UpdatedDraft({ draft: 'Och vitet?' }))
         .send(ChatPanelMessage.SubmittedQuestion())
         .expectExact(AskQuestion.make({ threadId: 'thread-1', message: 'Och vitet?' }))
-        .resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
+        .loaded('messages', [...first, turn('m3', 'user', 'Och vitet?'), turn('m4', 'assistant', '1 % per vecka.')])
+      assert.strictEqual(s.model.asking, 'Och vitet?')
+      s.resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
+      assert.strictEqual(s.model.asking, null)
     }),
   )
 
@@ -94,6 +109,7 @@ describe('ChatPanel', () => {
         draft: 'Hej',
         threadId: null,
         asking: null,
+        answered: false,
         thinkingStep: 0,
         error: 'Start a new one.',
         jobId: null,
@@ -113,6 +129,7 @@ describe('ChatPanel', () => {
         draft: '',
         threadId: null,
         asking: null,
+        answered: false,
         thinkingStep: 0,
         error: null,
         jobId: null,
@@ -138,7 +155,9 @@ describe('ChatPanel', () => {
       assert.strictEqual(s.model.thinkingStep, 2)
       assert.isAbove(THINKING_PHRASES.length, 2)
 
-      s.resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' })).loaded('messages', [])
+      s.resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
+      assert.deepStrictEqual(s.subscriptions, ['thinking'])
+      s.loaded('messages', [turn('m1', 'user', 'Vad gäller för vite?'), turn('m2', 'assistant', '1 %.')])
       assert.deepStrictEqual(s.subscriptions, [])
     }),
   )
@@ -177,7 +196,7 @@ describe('ChatPanel', () => {
           }),
         )
         .resolve(RecordHistory, Component.noop)
-        .loaded('messages', [])
+        .loaded('messages', [turn('m1', 'user', SUGGESTED_QUESTIONS[1]), turn('m2', 'assistant', '1 %.')])
         // Later questions go to the same conversation; it is saved once.
         .send(ChatPanelMessage.UpdatedDraft({ draft: 'Och bonus?' }))
         .send(ChatPanelMessage.SubmittedQuestion())

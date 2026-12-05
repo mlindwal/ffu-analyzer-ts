@@ -20,6 +20,8 @@
   --radius-sm: 8px;
   --shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 4px 12px rgb(16 24 40 / 4%);
   --ring: 0 0 0 3px rgb(29 79 145 / 22%);
+  /* The thinking bubble; an arriving answer starts at this height. */
+  --pending-height: 48px;
   font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 15px;
   line-height: 1.5;
@@ -473,6 +475,8 @@ progress.bar::-moz-progress-bar {
 }
 
 .turn {
+  /* Turns keep their full height; the list scrolls instead of squeezing them. */
+  flex-shrink: 0;
   max-width: 88%;
   padding: 12px 14px;
   border-radius: 16px;
@@ -562,6 +566,80 @@ button.suggestion:hover {
 
 .ask input:focus-visible {
   box-shadow: none;
+}
+
+/*
+ * Arrival without a jump: the thinking bubble is a placeholder with the
+ * answer's width and a fixed height. The answer takes its place at exactly
+ * that size and grows in height while its content fades in, so the box
+ * never moves sideways or snaps. Only new elements animate (the list is
+ * keyed), so live updates to older turns stay still.
+ */
+.turn.assistant {
+  width: 88%;
+}
+
+.turn.pending {
+  height: var(--pending-height);
+  display: flex;
+  align-items: center;
+  animation: turn-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.turn.assistant:not(.pending) > * {
+  animation: content-in 0.4s ease-out 0.08s both;
+}
+
+@keyframes turn-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes content-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* Where height can animate to `auto`, the answer grows from the placeholder's height. */
+@supports (interpolate-size: allow-keywords) {
+  .turns {
+    interpolate-size: allow-keywords;
+  }
+
+  .turn.assistant:not(.pending) {
+    /* A flex item may not shrink below its content otherwise, which skips the growth. */
+    min-height: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+    transition: height 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+
+    @starting-style {
+      height: var(--pending-height);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn.pending,
+  .turn.assistant:not(.pending) > * {
+    animation: none;
+  }
+
+  .turn.assistant:not(.pending) {
+    transition: none;
+  }
 }
 
 /* Loading: rotating phrases with a moving shine. */

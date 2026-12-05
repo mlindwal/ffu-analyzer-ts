@@ -116,7 +116,9 @@ Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_compositi
 - Components are Schemas (props, model, message, events) plus pure `init`/`update`/`view`.
   Messages are past-tense facts (`SubmittedQuestion`, `SucceededAsk`).
 - I/O happens only in `Command.Service`s declared in the file of the component that runs them.
-  Components provide their own domain Layers with `Component.provide`. `main.ts` provides platform Layers only.
+  Components provide their own domain Layers with `Component.provide`. `main.ts` provides platform Layers
+  (Convex, HTTP, `localStorage` as a `KeyValueStore`) plus app-wide shared state that every reader must
+  see as one value (`chat/ConversationHistory.ts`).
 - Folder layout follows `02_composition/70_project-structure.ts`: `queries/`, `kit/`, `components/`,
   feature folders (`chat/`, `ingest/`), `pages/`. `backend/Convex.ts` is the platform service for all
   Convex calls (`query`/`mutation`/`action` as Effects, `watch` as a Stream). Live data is a
@@ -138,7 +140,7 @@ Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_compositi
   `PdfText.layerTest` (pages split on `\f`), `Embeddings.layerTest()` (bag-of-words vectors),
   `Retriever.layerMemory` (word overlap over `DocumentStore.layerMemory`), `ChatThreads.layerMemory`,
   `ScriptedLanguageModel.layer([...turns])` (records prompts in `ScriptedPrompts`),
-  `Convex.layerTest({ 'chat:ask': … })` for the browser. Retries and backoff: fork, then `TestClock.adjust`.
+  `Convex.layerTest({ 'chat:ask': … })` and `ConversationHistory.layerMemory` for the browser. Retries and backoff: fork, then `TestClock.adjust`.
 - Compare failures with `Effect.flip` + `deepStrictEqual`, not whole `Exit`s (those carry stack annotations).
 - Domain logic gets table tests on **real FFU filenames/text** plus a property test where it makes sense.
   Pattern: `src/domain/FfuDocument.test.ts`.
@@ -158,7 +160,7 @@ every wrong answer you fix: question, expected file + page, short fact patterns.
 
 ## Unstable APIs
 
-`effect/ui`, `effect/ai`, `effect/http`, `effect/reactivity` and `@effect/ai-openai` are marked unstable
+`effect/ui`, `effect/ai`, `effect/http`, `effect/reactivity`, `effect/persistence` and `@effect/ai-openai` are marked unstable
 and allow-listed in `tsconfig.base.json`. `effect` is pinned to an exact version for that reason;
 upgrade deliberately and run `npm run check`.
 

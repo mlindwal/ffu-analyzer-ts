@@ -2,17 +2,25 @@
  * A persisted conversation about the FFU. The thread lives on the server: the
  * panel keeps only its id, watches its messages live, and shows the question
  * being answered until the stored copy arrives.
+ *
+ * This browser's earlier conversations about the current project are listed
+ * under History and the last one reopens after a reload (`ConversationHistory`).
+ * A new project empties that history.
  */
-import { Effect, Schema, Stream } from 'effect'
+import { DateTime, Effect, Option, Schema, Stream } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, Subscription, UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import type { ChatMessage } from '#domain/Chat'
 import { type Citation, PageRef } from '#domain/Citations'
 import { describeAppError } from '#domain/Errors'
+import { HistoryChange, type SavedConversations, savedFor } from '#domain/SavedConversations'
 import { api } from '../../../../convex/_generated/api.js'
 import { Convex } from '../../backend/Convex.ts'
+import { LiveIngestProgress } from '../../queries/LiveIngestProgress.ts'
+import { LiveSavedConversations } from '../../queries/LiveSavedConversations.ts'
 import { LiveThreadMessages } from '../../queries/LiveThreadMessages.ts'
+import { ConversationHistory } from '../ConversationHistory.ts'
 import { AnswerView, SourceList } from './AnswerView.ts'
 
 export const ChatPanelMessage = UiSchema.TaggedEnum({
@@ -24,6 +32,11 @@ export const ChatPanelMessage = UiSchema.TaggedEnum({
   /** Time to show the next loading phrase while an answer is on its way. */
   TickedThinking: {},
   SucceededAsk: { threadId: Schema.String },
+  ToggledHistory: {},
+  ClickedSavedConversation: { threadId: Schema.String },
+  /** The current project (ingest job) is known, or was replaced. */
+  LoadedProject: { jobId: Schema.NullOr(Schema.String) },
+  LoadedSavedConversations: {},
   /** `threadGone`: the thread's documents were replaced, so the next question starts a new one. */
   FailedAsk: { question: Schema.String, reason: Schema.String, threadGone: Schema.Boolean },
 })
@@ -80,6 +93,42 @@ export class AskQuestion extends Command.Service<AskQuestion>()('ffu-analyzer-ts
   )
 }
 
+/** Saves a change to this browser's conversation history. */
+export class RecordHistory extends Command.Service<RecordHistory>()(
+  'ffu-analyzer-ts/web/chat/components/RecordHistory',
+  { args: { change: HistoryChange }, mode: 'queue' },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const history = yield* ConversationHistory
+      return ({ change }) => history.record(change)
+    }),
+  )
+}
+
+interface PanelState {
+  readonly threadId: string | null
+  readonly jobId: string | null
+  readonly restored: boolean
+}
+
+/**
+ * After a reload, reopen the conversation that was open, once both the project and the
+ * saved history are known (`saved` is undefined until loaded). Asking first wins.
+ */
+const restoreActive = <S extends PanelState>(state: S, saved: SavedConversations | null | undefined): S =>
+  state.restored || state.jobId === null || saved === undefined
+    ? state
+    : { ...state, restored: true, threadId: state.threadId ?? savedFor(saved, state.jobId).active }
+
+const startedLabel = (startedAt: number) =>
+  DateTime.formatLocal(DateTime.makeUnsafe(startedAt), {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
 export const ChatPanelNoDeps = Html.component({
   name: 'ChatPanel',
   model: Schema.Struct({
@@ -90,6 +139,11 @@ export const ChatPanelNoDeps = Html.component({
     /** Index into THINKING_PHRASES while asking. */
     thinkingStep: Schema.Number,
     error: Schema.NullOr(Schema.String),
+    /** The current project (ingest job); null until known. */
+    jobId: Schema.NullOr(Schema.String),
+    /** Whether the reopen-after-reload step is done (or no longer wanted). */
+    restored: Schema.Boolean,
+    historyOpen: Schema.Boolean,
   }),
   message: ChatPanelMessage,
   events: ChatPanelEvent,
@@ -98,29 +152,105 @@ export const ChatPanelNoDeps = Html.component({
       query: LiveThreadMessages,
       args: ({ model }) => (model.threadId === null ? undefined : { threadId: model.threadId }),
     },
+    project: {
+      query: LiveIngestProgress,
+      args: () => ({}),
+      onChange: (result) =>
+        Option.match(AsyncResult.value(result), {
+          onNone: () => undefined,
+          onSome: (progress) => ChatPanelMessage.LoadedProject({ jobId: progress?.jobId ?? null }),
+        }),
+    },
+    saved: {
+      query: LiveSavedConversations,
+      args: () => ({}),
+      onChange: (result) => (AsyncResult.isSuccess(result) ? ChatPanelMessage.LoadedSavedConversations() : undefined),
+    },
   },
 }).make({
-  init: () => ({ draft: '', threadId: null, asking: null, thinkingStep: 0, error: null }),
+  init: () => ({
+    draft: '',
+    threadId: null,
+    asking: null,
+    thinkingStep: 0,
+    error: null,
+    jobId: null,
+    restored: false,
+    historyOpen: false,
+  }),
   update: {
     UpdatedDraft: ($, { draft }) => $.evolve({ draft }),
     SubmittedQuestion: ($) => {
       const question = $.model.draft.trim()
       if (question === '' || $.model.asking !== null) return $.model
-      return $.evolve({ draft: '', error: null, asking: question, thinkingStep: 0 }).run(
-        AskQuestion.make({ threadId: $.model.threadId, message: question }),
-      )
+      return $.evolve({
+        draft: '',
+        error: null,
+        asking: question,
+        thinkingStep: 0,
+        restored: true,
+        historyOpen: false,
+      }).run(AskQuestion.make({ threadId: $.model.threadId, message: question }))
     },
     // Same as typing the question and sending it.
     ClickedSuggestion: ($, { question }) =>
       $.model.asking !== null
         ? $.model
-        : $.evolve({ draft: '', error: null, asking: question, thinkingStep: 0 }).run(
-            AskQuestion.make({ threadId: $.model.threadId, message: question }),
-          ),
-    ClickedNewConversation: ($) => $.evolve({ threadId: null, error: null }),
+        : $.evolve({
+            draft: '',
+            error: null,
+            asking: question,
+            thinkingStep: 0,
+            restored: true,
+            historyOpen: false,
+          }).run(AskQuestion.make({ threadId: $.model.threadId, message: question })),
+    ClickedNewConversation: ($) => {
+      const next = $.evolve({ threadId: null, error: null, restored: true, historyOpen: false })
+      return $.model.jobId === null
+        ? next
+        : next.run(
+            RecordHistory.make({ change: HistoryChange.cases.Selected.make({ jobId: $.model.jobId, threadId: null }) }),
+          )
+    },
+    ToggledHistory: ($) => $.evolve({ historyOpen: (open) => !open }),
+    ClickedSavedConversation: ($, { threadId }) => {
+      if ($.model.asking !== null || $.model.jobId === null) return $.model
+      return $.evolve({ threadId, error: null, restored: true, historyOpen: false }).run(
+        RecordHistory.make({ change: HistoryChange.cases.Selected.make({ jobId: $.model.jobId, threadId }) }),
+      )
+    },
+    LoadedProject: ($, { jobId }) => {
+      if (jobId === $.model.jobId) return $.model
+      // A replaced project took its conversations with it.
+      const replaced = $.model.jobId !== null
+      const next = $.evolve(
+        restoreActive(
+          {
+            ...$.model,
+            jobId,
+            threadId: replaced ? null : $.model.threadId,
+            historyOpen: replaced ? false : $.model.historyOpen,
+          },
+          Option.getOrUndefined(AsyncResult.value($.queries.saved)),
+        ),
+      )
+      return jobId === null
+        ? next
+        : next.run(RecordHistory.make({ change: HistoryChange.cases.ProjectChanged.make({ jobId }) }))
+    },
+    LoadedSavedConversations: ($) =>
+      $.model.restored
+        ? $.model
+        : $.evolve(restoreActive($.model, Option.getOrUndefined(AsyncResult.value($.queries.saved)))),
     ClickedCitation: ($, { source }) => $.emit(ChatPanelEvent.OpenedCitation({ source })),
     TickedThinking: ($) => ($.model.asking === null ? $.model : $.evolve({ thinkingStep: (n) => n + 1 })),
-    SucceededAsk: ($, { threadId }) => $.evolve({ threadId, asking: null }),
+    SucceededAsk: ($, { threadId }) => {
+      const { jobId, asking } = $.model
+      const next = $.evolve({ threadId, asking: null })
+      return $.model.threadId === null && jobId !== null && asking !== null
+        ? next.run(RecordHistory.make({ change: HistoryChange.cases.Started.make({ jobId, threadId, title: asking }) }))
+        : next
+    },
     // Put the question back so the user can retry it.
     FailedAsk: ($, { question, reason, threadGone }) =>
       $.evolve({
@@ -151,6 +281,11 @@ export const ChatPanelNoDeps = Html.component({
       onFailure: () => [],
       onSuccess: ({ value }) => value ?? [],
     })
+    const conversations = AsyncResult.match(h.queries.saved, {
+      onInitial: () => [],
+      onFailure: () => [],
+      onSuccess: ({ value }) => (model.jobId === null ? [] : savedFor(value, model.jobId).conversations),
+    })
     const last = messages.at(-1)
     // The stored question shows up live before the answer; don't show it twice.
     const pendingQuestion =
@@ -158,13 +293,48 @@ export const ChatPanelNoDeps = Html.component({
     return h.section.class('panel', 'chat').children(
       h.div.class('chat-header').children(
         h.h2.children('Questions'),
-        model.threadId !== null &&
-          h.button
-            .attr('type', 'button')
-            .class('secondary')
-            .disabled(model.asking !== null)
-            .on('click', ChatPanelMessage.ClickedNewConversation())
-            .children('New conversation'),
+        h.div.class('chat-actions').children(
+          conversations.length > 0 &&
+            h.button
+              .attr('type', 'button')
+              .class('secondary')
+              .attr('aria-expanded', model.historyOpen ? 'true' : 'false')
+              .attr('aria-controls', 'conversation-history')
+              .on('click', ChatPanelMessage.ToggledHistory())
+              .children(`History (${conversations.length})`),
+          model.threadId !== null &&
+            h.button
+              .attr('type', 'button')
+              .class('secondary')
+              .disabled(model.asking !== null)
+              .on('click', ChatPanelMessage.ClickedNewConversation())
+              .children('New conversation'),
+        ),
+        model.historyOpen &&
+          conversations.length > 0 &&
+          h.nav
+            .class('history')
+            .attr('id', 'conversation-history')
+            .attr('aria-label', 'Earlier conversations')
+            .children(
+              h.p.class('history-note').children('Saved in this browser only. Starting a new project clears them.'),
+              h.ul.children(
+                ...conversations.map((c) =>
+                  h.li.key(c.threadId).children(
+                    h.button
+                      .attr('type', 'button')
+                      .class('conversation', c.threadId === model.threadId ? 'current' : 'other')
+                      .attr('aria-current', c.threadId === model.threadId ? 'true' : 'false')
+                      .disabled(model.asking !== null)
+                      .on('click', ChatPanelMessage.ClickedSavedConversation({ threadId: c.threadId }))
+                      .children(
+                        h.span.class('title').children(c.title),
+                        h.span.class('when').children(startedLabel(c.startedAt)),
+                      ),
+                  ),
+                ),
+              ),
+            ),
       ),
       h.ol
         .class('turns')
@@ -239,4 +409,13 @@ export const ChatPanelNoDeps = Html.component({
   },
 })
 
-export const ChatPanel = ChatPanelNoDeps.pipe(Component.provide([AskQuestion.layer, LiveThreadMessages.layer]))
+/** Needs `ConversationHistory`, provided once for the app in `main.ts`. */
+export const ChatPanel = ChatPanelNoDeps.pipe(
+  Component.provide([
+    AskQuestion.layer,
+    RecordHistory.layer,
+    LiveThreadMessages.layer,
+    LiveIngestProgress.layer,
+    LiveSavedConversations.layer,
+  ]),
+)

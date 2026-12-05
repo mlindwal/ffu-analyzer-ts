@@ -23,6 +23,9 @@ the exact page, one click away from the PDF.
   embeds, with retries for rate limits and live per-file progress. Processing survives a closed tab.
   A new upload replaces the FFU atomically; the old one is deleted in the background.
 - **Persisted conversations**, with history read on the server rather than trusted from the client.
+  Without sign-in, conversations are not listed publicly: each browser remembers the ones it started
+  (in `localStorage`), reopens the last one after a reload and lists the rest under History. A new
+  project clears them.
 - **Evals.** Ten hand-checked questions run through the real pipeline (`npm run eval`): 10/10 on the
   production deployment. They have already caught a filename bug and a wrong "no such date" answer.
 

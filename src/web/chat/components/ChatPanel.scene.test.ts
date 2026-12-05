@@ -1,8 +1,10 @@
 import { describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
+import { Component } from 'effect/ui'
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing'
 import { Locator } from 'effect/ui/testing'
-import { AskQuestion, ChatPanelEvent, ChatPanelMessage, ChatPanelNoDeps } from './ChatPanel.ts'
+import { HistoryChange } from '#domain/SavedConversations'
+import { AskQuestion, ChatPanelEvent, ChatPanelMessage, ChatPanelNoDeps, RecordHistory } from './ChatPanel.ts'
 
 const citation = { n: 1, documentId: 'doc-7', filename: '13.7 Sysselsättningskrav.pdf', page: 2 }
 const messages = [
@@ -19,7 +21,9 @@ describe('ChatPanel view', () => {
   it.effect('renders answers as Markdown and opens a cited page from its chip or the source list', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ChatPanelNoDeps, {})
-      s.type(HtmlLocator.role('textbox', { name: 'Question' }), 'Vilka krav?')
+      s.loaded('project', null)
+        .loaded('saved', null)
+        .type(HtmlLocator.role('textbox', { name: 'Question' }), 'Vilka krav?')
         .click(HtmlLocator.role('button', { name: 'Send' }))
         .expectExact(AskQuestion.make({ threadId: null, message: 'Vilka krav?' }))
         .resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
@@ -36,6 +40,33 @@ describe('ChatPanel view', () => {
         .emitted(
           ChatPanelEvent.OpenedCitation({ source: { documentId: 'doc-7', filename: citation.filename, page: 2 } }),
         )
+    }),
+  )
+
+  it.effect('lists earlier conversations under History and opens one', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(ChatPanelNoDeps, {})
+      s.loaded('saved', {
+        jobId: 'job-1',
+        active: null,
+        conversations: [
+          { threadId: 'thread-2', title: 'Vilka viten gäller?', startedAt: 2000 },
+          { threadId: 'thread-1', title: 'När är slutbesiktning?', startedAt: 1000 },
+        ],
+      })
+        .loaded('project', { jobId: 'job-1', total: 1, files: [] })
+        .resolve(RecordHistory, Component.noop)
+        .click(HtmlLocator.role('button', { name: 'History (2)' }))
+        .expect(HtmlLocator.role('button', { name: /När är slutbesiktning\?/ }))
+        .toExist()
+        .click(HtmlLocator.role('button', { name: /När är slutbesiktning\?/ }))
+        .expectExact(
+          RecordHistory.make({ change: HistoryChange.cases.Selected.make({ jobId: 'job-1', threadId: 'thread-1' }) }),
+        )
+        .resolve(RecordHistory, Component.noop)
+        .loaded('messages', [])
+        .expect(HtmlLocator.role('button', { name: 'History (2)' }))
+        .toHaveAttribute('aria-expanded', 'false')
     }),
   )
 })

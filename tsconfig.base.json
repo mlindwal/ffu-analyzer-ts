@@ -33,6 +33,7 @@
           "effect/ai",
           "effect/http",
           "effect/reactivity",
+          "effect/persistence",
           "@effect/ai-openai",
           "@effect/vitest"
         ],

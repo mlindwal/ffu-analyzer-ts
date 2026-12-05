@@ -91,5 +91,7 @@ What the evals found and fixed:
 - [x] README: what / why / next
 - [x] UI polish: "New project" wording, rotating loading phrases with a shine (reduced-motion aware),
       suggested first questions, progress bar, restyled panels, sources and viewer header
+- [x] Conversation history per browser (`localStorage`, scoped to the project, cleared by a new one);
+      the open conversation survives a reload
 - [ ] Decide on uploads in production (open, access code, or read-only)
 - [ ] Merge to main, push the private repo, invite reviewers

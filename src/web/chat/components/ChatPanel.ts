@@ -339,7 +339,9 @@ export const ChatPanelNoDeps = Html.component({
               .class('secondary')
               .disabled(model.asking !== null)
               .on('click', ChatPanelMessage.ClickedNewConversation())
-              .children('New conversation'),
+              .attr('aria-label', 'New conversation')
+              // "New" on a narrow screen (styles.css), so the conversation's title keeps some room.
+              .children('New', h.span.class('wide-only').children(' conversation')),
         ),
         model.historyOpen &&
           conversations.length > 0 &&

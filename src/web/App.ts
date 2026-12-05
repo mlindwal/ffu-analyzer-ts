@@ -59,9 +59,12 @@ export const App = Html.component({
   },
   subscriptions: ({ model }) => [
     HtmlSubscription.onMediaQuery(NARROW_VIEWPORT, (narrow) => AppMessage.ChangedViewport({ narrow })),
+    // On a narrow screen the sidebar and the viewer cover the chat; Escape closes the one on top.
     ...(model.narrow && model.sidebarOpen === true
       ? [HtmlSubscription.shortcuts([{ key: 'Escape', message: AppMessage.ClosedSidebar(), whileTyping: true }])]
-      : []),
+      : model.narrow && model.viewing !== null && !model.closing
+        ? [HtmlSubscription.shortcuts([{ key: 'Escape', message: AppMessage.ClosedViewer(), whileTyping: true }])]
+        : []),
     ...(model.closing
       ? [
           Subscription.make(
@@ -118,15 +121,17 @@ export const App = Html.component({
         model.narrow &&
           model.sidebarOpen === true &&
           h.div.class('backdrop').attr('aria-hidden', 'true').on('click', AppMessage.ClosedSidebar()),
-        h.main.children(
-          ChatPanel(h, { onEmit: { OpenedCitation: ({ source }) => AppMessage.OpenedSource({ source }) } }),
+        h.main
+          // Covered by the viewer's sheet on a narrow screen: out of the tab order too.
+          .prop('inert', model.narrow && model.viewing !== null && !model.closing)
+          .children(ChatPanel(h, { onEmit: { OpenedCitation: ({ source }) => AppMessage.OpenedSource({ source }) } })),
+        h.div.class('viewer-slot').children(
+          model.viewing !== null &&
+            PdfViewer(h, {
+              props: { source: model.viewing, narrow: model.narrow },
+              onEmit: { Closed: () => AppMessage.ClosedViewer() },
+            }),
         ),
-        h.div
-          .class('viewer-slot')
-          .children(
-            model.viewing !== null &&
-              PdfViewer(h, { props: { source: model.viewing }, onEmit: { Closed: () => AppMessage.ClosedViewer() } }),
-          ),
       )
   },
 })

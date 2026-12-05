@@ -70,6 +70,20 @@ describe('App', () => {
     }),
   )
 
+  it.effect('on a narrow screen, closes the viewer sheet with Escape', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(App, {})
+      s.send(AppMessage.OpenedSource({ source }))
+      // Wide: the viewer sits beside the chat and Escape is left alone.
+      assert.notInclude(s.subscriptions, ESCAPE)
+      s.subscription(VIEWPORT, AppMessage.ChangedViewport({ narrow: true }))
+      assert.include(s.subscriptions, ESCAPE)
+      s.subscription(ESCAPE, AppMessage.ClosedViewer())
+      assert.isTrue(s.model.closing)
+      assert.notInclude(s.subscriptions, ESCAPE)
+    }),
+  )
+
   it.effect('keeps a wide sidebar open when a document is opened', () =>
     Effect.gen(function* () {
       const s = yield* Story.make(App, {})

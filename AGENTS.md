@@ -37,12 +37,12 @@ src/web/      Effect UI browser app. Talks to the backend only through Convex.
 convex/       Convex endpoints, schema.ts and _generated/. Thin: decode → run an Effect from src/server → encode.
 ```
 
-| From         | May import                                                                                    | Must not import                                          |
-| ------------ | --------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `src/domain` | `effect`, `effect/ui` (Query tags), other domain files `./X.ts`                               | anything else: no Convex, OpenAI, Node, DOM              |
-| `src/server` | `#domain/*`, `effect`, `openai`, `unpdf`, `convex/server` types                               | `src/web`, `effect/ui`, `convex/react\|browser`          |
-| `src/web`    | `#domain/*`, `effect`, `effect/ui*`, `convex/browser`, `convex/_generated/{api,dataModel}.js` | `src/server`, other `convex/*` files, `openai`, `node:*` |
-| `convex/`    | `#server/*`, `#domain/*`, `convex/*`                                                          | `src/web`, `effect/ui`, relative `../src/...`            |
+| From         | May import                                                                                                                                           | Must not import                                          |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `src/domain` | `effect`, `effect/ui` (Query tags), other domain files `./X.ts`                                                                                      | anything else: no Convex, OpenAI, Node, DOM              |
+| `src/server` | `#domain/*`, `effect`, `openai`, `unpdf`, `convex/server` types                                                                                      | `src/web`, `effect/ui`, `convex/react\|browser`          |
+| `src/web`    | `#domain/*`, `effect`, `effect/ui*`, `convex/browser`, `convex/_generated/{api,dataModel}.js`, `pdfjs-dist` (narrow-screen viewer, loaded on demand) | `src/server`, other `convex/*` files, `openai`, `node:*` |
+| `convex/`    | `#server/*`, `#domain/*`, `convex/*`                                                                                                                 | `src/web`, `effect/ui`, relative `../src/...`            |
 
 Biome (`biome.jsonc`, `noRestrictedImports` overrides) and the per-environment tsconfigs enforce these
 rules: `tsconfig.json` (Node, no DOM), `src/web/tsconfig.json` (DOM, no Node), `convex/tsconfig.json`.

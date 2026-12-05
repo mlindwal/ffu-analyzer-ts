@@ -8,8 +8,9 @@
  * @module
  */
 
+import type * as chat from "../chat.js";
 import type * as documents from "../documents.js";
-import type * as ffu from "../ffu.js";
+import type * as ingest from "../ingest.js";
 
 import type {
   ApiFromModules,
@@ -18,8 +19,9 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  chat: typeof chat;
   documents: typeof documents;
-  ffu: typeof ffu;
+  ingest: typeof ingest;
 }>;
 
 /**

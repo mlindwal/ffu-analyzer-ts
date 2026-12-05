@@ -12,7 +12,7 @@ npm run check   # typecheck (3 projects + Effect diagnostics) → lint → test 
 
 A change is done when `npm run check` is green. The pre-commit hook and CI run the same command.
 Never make it green by weakening config: no new `// @ts-ignore`, `biome-ignore`, rule overrides,
-`any`, `!` or entries in a LEGACY list. If a rule seems wrong, stop and say so.
+`any`, `!`, `as` casts on Effect types or per-file exemptions. If a rule seems wrong, stop and say so.
 
 ## Effect 4: read the local docs, not your memory
 
@@ -58,9 +58,10 @@ rules: `tsconfig.json` (Node, no DOM), `src/web/tsconfig.json` (DOM, no Node), `
 
 ## Effect conventions (enforced by `@effect/tsgo` diagnostics during typecheck)
 
-- **Services**: `class X extends Context.Service<X, { … }>()('server/X') {}` with
-  `static readonly layer` (live) and, when it does I/O, `static readonly layerTest`.
-  The key follows the file path minus `src/` (`deterministicKeys`).
+- **Services**: `class X extends Context.Service<X, { … }>()('ffu-analyzer-ts/…') {}` with
+  `static readonly layer` (live) and an in-memory/fake Layer for tests (`layerMemory`, `layerTest`).
+  Call one from outside with `X.use((x) => x.method(…))`.
+  The key is `ffu-analyzer-ts/<path minus src/>/<Class>` (`deterministicKeys` tells you the exact string).
 - **Functions**: `Effect.fn('X.method')(function* (…) { … })` for anything worth a span. Plain
   pure functions stay plain (see `src/domain/FfuDocument.ts`).
 - **Errors**: `class FooError extends Schema.TaggedError<FooError>()('FooError', { … }) {}`.
@@ -77,7 +78,23 @@ rules: `tsconfig.json` (Node, no DOM), `src/web/tsconfig.json` (DOM, no Node), `
 ## Convex conventions
 
 - Endpoint files in `convex/` only declare `query`/`mutation`/`action`, validate args with `v`, and
-  delegate to an Effect program from `src/server`. Business logic in `convex/` is a review failure.
+  delegate to an Effect program from `src/server` through the runners in `src/server/convex/run.ts`:
+
+  ```ts
+  export const ask = action({
+    args: { … },
+    handler: (ctx, input): Promise<string> => runAction(ctx, ChatAgent.use((a) => a.answer(input)), ChatAgentLive),
+  })
+  ```
+
+  `runQuery`/`runMutation` provide `QueryCtx`/`MutationCtx`; `runAction` builds the given Layer on `ActionCtx`.
+  Annotate action handler return types (the generated `api` type is circular otherwise).
+  Business logic in `convex/` is a review failure.
+- Programs fail only with `AppError` members (`src/domain/Errors.ts`). The runner sends them as `ConvexError`
+  data, and the browser decodes them back. Add a new failure by adding a `Schema.TaggedError` there,
+  plus a line in `describeAppError`. Defects become `InternalError` and are logged on the server.
+- Database/storage calls run as `Effect.promise` (infrastructure failures are defects).
+- After changing function signatures in `convex/`, run `npx convex codegen` (or keep `npx convex dev` running).
 - `'use node'` only in files that need Node (PDF parsing, OpenAI SDK). Those files may export actions only.
 - Documents are capped at 1 MiB, so large text goes to file storage (`ctx.storage`). See `convex/schema.ts`.
 - Use real `Id<'table'>` values for references, never array positions.
@@ -92,13 +109,19 @@ Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_compositi
 - I/O happens only in `Command.Service`s declared in the file of the component that runs them.
   Components provide their own domain Layers with `Component.provide`. `main.ts` provides platform Layers only.
 - Folder layout follows `02_composition/70_project-structure.ts`: `queries/`, `kit/`, `components/`,
-  feature folders, `pages/`.
+  feature folders (`chat/`, `ingest/`), `pages/`. `backend/Convex.ts` is the platform service for all
+  Convex calls (`query`/`mutation`/`action` as Effects, `watch` as a Stream). Live data is a
+  `Query.StreamService` over `convex.watch` (see `queries/LiveDocuments.ts`).
+- Stories and Scenes use the `…NoDeps` component; supply query results with `s.loaded(name, value)`.
 - Test `update` with `Story`, the view with `Scene`, and only a few `Play`s (`10_testing/LLMS.md`).
 
 ## Tests
 
 - Colocate tests as `*.test.ts`. Use `@effect/vitest` (`it.effect`, `it.effect.prop`) and `assert`.
-- Tests never touch the network or a real Convex deployment. Swap services with their `layerTest`.
+- Tests never touch the network or a real Convex deployment. Fakes available:
+  `DocumentStore.layerMemory`, `PdfText.layerTest`, `ScriptedLanguageModel.layer([...turns])`
+  (records prompts in `ScriptedPrompts`), `Convex.layerTest({ 'chat:ask': … })` for the browser.
+- Compare failures with `Effect.flip` + `deepStrictEqual`, not whole `Exit`s (those carry stack annotations).
 - Domain logic gets table tests on **real FFU filenames/text** plus a property test where it makes sense.
   Pattern: `src/domain/FfuDocument.test.ts`.
 
@@ -107,11 +130,11 @@ Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_compositi
 - `data/` (the FFU package) is gitignored. Never commit tender documents or derived text.
 - The OpenAI key is personal. Never print it, log it, or write it to a file.
 
-## LEGACY
+## Unstable APIs
 
-`convex/ffu.ts`, `convex/documents.ts` and `src/web/main.tsx` (React) predate these rules. They are
-excluded from Biome and from four Effect diagnostics (`tsconfig.base.json` and `biome.jsonc` overrides).
-When you port one, delete it from **both** lists. Never add a file to them.
+`effect/ui`, `effect/ai`, `effect/http`, `effect/reactivity` and `@effect/ai-openai` are marked unstable
+and allow-listed in `tsconfig.base.json`. `effect` is pinned to an exact version for that reason;
+upgrade deliberately and run `npm run check`.
 
 ## Plan
 

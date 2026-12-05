@@ -14,13 +14,19 @@ measures it. Quality over breadth: if time runs short, cut from the bottom of ea
 - [x] `npm run check`, pre-commit hook, GitHub Actions CI
 - [x] AGENTS.md / CLAUDE.md
 
-## Phase 1: Effect backbone (no behaviour change)
+## Phase 1: Effect backbone ✅
 
-- [ ] `convex/lib` runtime adapter: run an Effect from query/mutation/action, map tagged errors → `ConvexError`
-- [ ] `src/server`: `Config`, `Llm`, `PdfExtractor`, `DocumentRepo` services (+ test layers)
-- [ ] Port `convex/ffu.ts` + `convex/documents.ts`; fix ID-by-index and swallowed errors
-- [ ] Replace React `src/web/main.tsx` with an Effect UI app shell; remove React deps
-- [ ] Empty both LEGACY lists
+- [x] `src/server/convex/run.ts`: run Effects from query/mutation/action; typed errors → `ConvexError` → decoded in browser
+- [x] Services: `DocumentStore`, `PdfText`, `Ingest`, `ChatAgent` (Effect AI `Chat` + `Toolkit`), OpenAI `LanguageModel` layer
+- [x] Endpoints: `convex/documents.ts`, `convex/ingest.ts`, `convex/chat.ts` (replace `convex/ffu.ts`)
+- [x] Fixed: document ids by array index → real Convex ids; errors returned as answer text → typed errors;
+      unvalidated `JSON.parse` of tool args → Schema'd tool; one failed file aborting processing → per-file report
+- [x] Effect UI app (`App`, `IngestPanel`, `ChatPanel`, live documents query); React removed
+- [x] LEGACY lists removed
+- [x] Verified end-to-end locally: `npx convex run chat:ask` answers via a `read_document` tool call
+
+Known gaps carried forward: Vite bundles `data/*.pdf` into `dist/` (must not ship in a public deploy, fix in
+Phase 2); no streaming; chat history lives only in the browser.
 
 ## Phase 2: Ingestion
 

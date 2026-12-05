@@ -1,20 +1,35 @@
 import { v } from 'convex/values'
-import { internalMutation, mutation, query } from './_generated/server.js'
+import { runMutation, runQuery } from '#server/convex/run'
+import {
+  clearDocuments,
+  findTextFile as findTextFileProgram,
+  generateUploadUrl as generateUploadUrlProgram,
+  insertDocument,
+  listDocuments,
+} from '#server/documents/DocumentQueries'
+import { internalMutation, internalQuery, mutation, query } from './_generated/server.js'
 
-export const list = query({ handler: (ctx) => ctx.db.query('documents').collect() })
+export const list = query({
+  args: {},
+  handler: (ctx) => runQuery(ctx, listDocuments),
+})
 
-export const generateUploadUrl = mutation({ handler: (ctx) => ctx.storage.generateUploadUrl() })
+export const generateUploadUrl = mutation({
+  args: {},
+  handler: (ctx) => runMutation(ctx, generateUploadUrlProgram),
+})
 
 export const clear = mutation({
-  handler: async (ctx) => {
-    for (const doc of await ctx.db.query('documents').collect()) {
-      await ctx.storage.delete(doc.text)
-      await ctx.db.delete('documents', doc._id)
-    }
-  },
+  args: {},
+  handler: (ctx) => runMutation(ctx, clearDocuments),
+})
+
+export const findTextFile = internalQuery({
+  args: { documentId: v.string() },
+  handler: (ctx, { documentId }) => runQuery(ctx, findTextFileProgram(documentId)),
 })
 
 export const insert = internalMutation({
   args: { filename: v.string(), text: v.id('_storage') },
-  handler: (ctx, doc) => ctx.db.insert('documents', doc),
+  handler: (ctx, doc) => runMutation(ctx, insertDocument(doc)),
 })

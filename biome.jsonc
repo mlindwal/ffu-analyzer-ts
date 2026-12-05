@@ -138,15 +138,7 @@
                     "message": "Convex generated modules are JavaScript: import './_generated/api.js' (a .ts suffix typechecks but breaks the Convex and Vite bundlers)."
                   },
                   {
-                    "group": [
-                      "#server/*",
-                      "../**/server/**",
-                      "../**/domain/**",
-                      "openai",
-                      "unpdf",
-                      "node:*",
-                      "convex/server"
-                    ],
+                    "group": ["#server/*", "../**/server/**", "../**/domain/**", "openai", "unpdf", "node:*"],
                     "message": "src/web runs in the browser: no server code or secrets. Shared types come from #domain/*, Convex functions via convex/_generated/api."
                   },
                   {
@@ -187,11 +179,6 @@
           }
         }
       }
-    },
-    {
-      // LEGACY: Pre-Effect code from the original repo. Delete entries as files are ported; never add new ones.
-      "includes": ["convex/ffu.ts", "convex/documents.ts", "src/web/main.tsx"],
-      "linter": { "enabled": false }
     }
   ]
 }

@@ -3,9 +3,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["vite/client"],
-    // LEGACY: only for main.tsx (React). Remove with React when the Effect UI app lands.
-    "jsx": "react-jsx"
+    "types": ["vite/client"]
   },
   "include": [".", "../domain"],
   "exclude": ["../**/*.test.ts"]

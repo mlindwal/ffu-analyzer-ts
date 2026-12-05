@@ -28,7 +28,14 @@
         "includeSuggestionsInTsc": false,
         "ignoreEffectWarningsInTscExitCode": false,
         "ignoreEffectErrorsInTscExitCode": false,
-        "allowedUnstableApis": ["effect/ui", "effect/ai", "@effect/vitest"],
+        "allowedUnstableApis": [
+          "effect/ui",
+          "effect/ai",
+          "effect/http",
+          "effect/reactivity",
+          "@effect/ai-openai",
+          "@effect/vitest"
+        ],
         "keyPatterns": [
           { "target": "service", "pattern": "default", "skipLeadingPath": ["src/"] },
           { "target": "custom", "pattern": "default", "skipLeadingPath": ["src/"] }
@@ -77,21 +84,7 @@
           "extendsNativeError": "error",
           "effectFnOpportunity": "warning",
           "schemaSyncInEffect": "warning"
-        },
-        "overrides": [
-          {
-            "// LEGACY": "Pre-Effect code from the original repo. Delete entries as files are ported; never add new ones.",
-            "include": ["convex/ffu.ts", "convex/documents.ts", "src/web/main.tsx"],
-            "options": {
-              "diagnosticSeverity": {
-                "asyncFunction": "off",
-                "globalJson": "off",
-                "globalConsole": "off",
-                "globalFetch": "off"
-              }
-            }
-          }
-        ]
+        }
       }
     ]
   }

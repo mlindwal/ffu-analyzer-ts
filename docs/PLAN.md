@@ -97,6 +97,6 @@ What the evals found and fixed:
       suggested first questions, progress bar, restyled panels, sources and viewer header
 - [x] Conversation history per browser (`localStorage`, scoped to the project, cleared by a new one);
       the open conversation survives a reload
-- [ ] Decide on uploads in production (open, access code, or read-only)
+- [x] Uploads in production stay open for simplicity (access control is listed under what's next in the README)
 - [x] Merge to main (history flattened into one commit per phase or topic)
 - [ ] Push the private repo, invite reviewers

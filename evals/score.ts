@@ -1,4 +1,3 @@
-/** Pure scoring of eval answers (see cases.ts). Tested in score.test.ts. */
 import type { EvalCase } from './cases.ts'
 
 export interface CitedPage {
@@ -13,26 +12,20 @@ export interface Answer {
 
 export interface Score {
   readonly id: string
-  /** Some citation is in an expected file (always true for a question without expected sources). */
   readonly fileHit: boolean
-  /** Some citation is an expected file and page. */
   readonly pageHit: boolean
-  /** Share of fact patterns found in the answer, 0–1. */
   readonly factRecall: number
   readonly missingFacts: ReadonlyArray<string>
   readonly citations: number
   readonly pass: boolean
 }
 
-/** Filenames may arrive decomposed (macOS); compare composed forms. */
 const contains = (filename: string, part: string) => filename.normalize('NFC').includes(part.normalize('NFC'))
 
 export const scoreAnswer = (testCase: EvalCase, answer: Answer): Score => {
   const inFile = (c: CitedPage) => testCase.sources.some((s) => contains(c.filename, s.file))
   const onPage = (c: CitedPage) =>
     testCase.sources.some((s) => contains(c.filename, s.file) && s.pages.includes(c.page))
-  // A question without expected sources is judged by its facts alone (e.g. an honest "not in the
-  // documents"); citing what the documents do say around it is fine.
   const abstaining = testCase.sources.length === 0
   const fileHit = abstaining || answer.citations.some(inFile)
   const pageHit = abstaining || answer.citations.some(onPage)

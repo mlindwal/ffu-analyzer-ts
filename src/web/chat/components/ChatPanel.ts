@@ -1,18 +1,8 @@
-/**
- * A persisted conversation about the FFU. The thread lives on the server: the
- * panel keeps only its id, watches its messages live, and shows the question
- * being answered until the stored copy arrives.
- *
- * This browser's earlier conversations about the current project are listed
- * under History and the last one reopens after a reload (`ConversationHistory`).
- * A new project empties that history.
- */
-import { DateTime, Effect, Option, Schema, Stream } from 'effect'
+import { Effect, Option, Schema, Stream } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
-import { Command, Component, Subscription, UiSchema } from 'effect/ui'
+import { Command, Component, Subscription } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import type { ChatMessage } from '#domain/Chat'
-import { type Citation, PageRef } from '#domain/Citations'
 import { describeAppError } from '#domain/Errors'
 import { HistoryChange, type SavedConversations, savedFor } from '#domain/SavedConversations'
 import { api } from '../../../../convex/_generated/api.js'
@@ -21,56 +11,11 @@ import { LiveIngestProgress } from '../../queries/LiveIngestProgress.ts'
 import { LiveSavedConversations } from '../../queries/LiveSavedConversations.ts'
 import { LiveThreadMessages } from '../../queries/LiveThreadMessages.ts'
 import { ConversationHistory } from '../ConversationHistory.ts'
-import { AnswerView, SourceList } from './AnswerView.ts'
-
-export const ChatPanelMessage = UiSchema.TaggedEnum({
-  UpdatedDraft: { draft: Schema.String },
-  SubmittedQuestion: {},
-  ClickedNewConversation: {},
-  ClickedSuggestion: { question: Schema.String },
-  ClickedCitation: { source: PageRef },
-  /** Time to show the next loading phrase while an answer is on its way. */
-  TickedThinking: {},
-  SucceededAsk: { threadId: Schema.String },
-  /** The open thread's stored messages changed. */
-  LoadedMessages: {},
-  ToggledHistory: {},
-  ClickedSavedConversation: { threadId: Schema.String },
-  /** The current project (ingest job) is known, or was replaced. */
-  LoadedProject: { jobId: Schema.NullOr(Schema.String) },
-  LoadedSavedConversations: {},
-  /** `threadGone`: the thread's documents were replaced, so the next question starts a new one. */
-  FailedAsk: { question: Schema.String, reason: Schema.String, threadGone: Schema.Boolean },
-})
-
-/** Shown in turn while the agent works; the first says what is actually happening. */
-export const THINKING_PHRASES = [
-  'Searching the documents',
-  'Nailing down the details',
-  'Checking the blueprints',
-  'Hammering away',
-  'Measuring twice',
-  'Reading the fine print',
-  "Don't want to screw this up",
-  'Cross-checking the change memos',
-  'Leveling the foundations',
-] as const
-
-/** Starting points for a first visit, answerable from any FFU. */
-export const SUGGESTED_QUESTIONS = [
-  'När ska entreprenaden vara färdigställd?',
-  'Vilka viten gäller vid försening?',
-  'Vad ändrades i ändrings-PM:en?',
-] as const
+import { ChatPanelEvent, ChatPanelMessage } from './ChatPanelMessage.ts'
+import { type ChatViewState, chatHeader, composer, turnList } from './ChatView.ts'
 
 const THINKING_INTERVAL = '2400 millis'
 
-export const ChatPanelEvent = UiSchema.TaggedEnum({
-  /** The user wants to see a cited page. */
-  OpenedCitation: { source: PageRef },
-})
-
-/** Asks one question in a thread (null starts one). One at a time per panel. */
 export class AskQuestion extends Command.Service<AskQuestion>()('ffu-analyzer-ts/web/chat/components/AskQuestion', {
   args: { threadId: Schema.NullOr(Schema.String), message: Schema.String },
   success: ChatPanelMessage,
@@ -95,7 +40,6 @@ export class AskQuestion extends Command.Service<AskQuestion>()('ffu-analyzer-ts
   )
 }
 
-/** Saves a change to this browser's conversation history. */
 export class RecordHistory extends Command.Service<RecordHistory>()(
   'ffu-analyzer-ts/web/chat/components/RecordHistory',
   { args: { change: HistoryChange }, mode: 'queue' },
@@ -114,19 +58,11 @@ interface PanelState {
   readonly restored: boolean
 }
 
-/**
- * After a reload, reopen the conversation that was open, once both the project and the
- * saved history are known (`saved` is undefined until loaded). Asking first wins.
- */
 const restoreActive = <S extends PanelState>(state: S, saved: SavedConversations | null | undefined): S =>
   state.restored || state.jobId === null || saved === undefined
     ? state
     : { ...state, restored: true, threadId: state.threadId ?? savedFor(saved, state.jobId).active }
 
-/**
- * Whether the thread already holds the answer to `question`. A thread that is gone (null) holds
- * nothing more to wait for.
- */
 const answerStored = (messages: ReadonlyArray<ChatMessage> | null | undefined, question: string | null) => {
   if (messages === undefined) return false
   if (messages === null || question === null) return true
@@ -134,29 +70,16 @@ const answerStored = (messages: ReadonlyArray<ChatMessage> | null | undefined, q
   return asked?.role === 'user' && asked.content === question && answer?.role === 'assistant'
 }
 
-const startedLabel = (startedAt: number) =>
-  DateTime.formatLocal(DateTime.makeUnsafe(startedAt), {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-
 export const ChatPanelNoDeps = Html.component({
   name: 'ChatPanel',
   model: Schema.Struct({
     draft: Schema.String,
     threadId: Schema.NullOr(Schema.String),
-    /** The question being answered, shown until the stored copy arrives. */
     asking: Schema.NullOr(Schema.String),
-    /** The server answered `asking`; it stays shown until the stored answer arrives (no blank list in between). */
     answered: Schema.Boolean,
-    /** Index into THINKING_PHRASES while asking. */
     thinkingStep: Schema.Number,
     error: Schema.NullOr(Schema.String),
-    /** The current project (ingest job); null until known. */
     jobId: Schema.NullOr(Schema.String),
-    /** Whether the reopen-after-reload step is done (or no longer wanted). */
     restored: Schema.Boolean,
     historyOpen: Schema.Boolean,
   }),
@@ -209,7 +132,6 @@ export const ChatPanelNoDeps = Html.component({
         historyOpen: false,
       }).run(AskQuestion.make({ threadId: $.model.threadId, message: question }))
     },
-    // Same as typing the question and sending it.
     ClickedSuggestion: ($, { question }) =>
       $.model.asking !== null
         ? $.model
@@ -238,7 +160,6 @@ export const ChatPanelNoDeps = Html.component({
     },
     LoadedProject: ($, { jobId }) => {
       if (jobId === $.model.jobId) return $.model
-      // A replaced project took its conversations with it.
       const replaced = $.model.jobId !== null
       const next = $.evolve(
         restoreActive(
@@ -263,7 +184,6 @@ export const ChatPanelNoDeps = Html.component({
     TickedThinking: ($) => ($.model.asking === null ? $.model : $.evolve({ thinkingStep: (n) => n + 1 })),
     SucceededAsk: ($, { threadId }) => {
       const { jobId, asking } = $.model
-      // Same thread: the stored answer may already be here. A new thread's messages are still loading.
       const stored =
         threadId === $.model.threadId &&
         answerStored(Option.getOrUndefined(AsyncResult.value($.queries.messages)), asking)
@@ -290,7 +210,6 @@ export const ChatPanelNoDeps = Html.component({
       : [
           Subscription.make(
             'thinking',
-            // `tick` emits at once; the first phrase should stay up for a full interval.
             Stream.tick(THINKING_INTERVAL).pipe(
               Stream.drop(1),
               Stream.map(() => ChatPanelMessage.TickedThinking()),
@@ -298,151 +217,30 @@ export const ChatPanelNoDeps = Html.component({
           ),
         ],
   view: (h, model) => {
-    const onCite = ({ documentId, filename, page }: Citation) =>
-      ChatPanelMessage.ClickedCitation({ source: { documentId, filename, page } })
-    const messages: ReadonlyArray<ChatMessage> = AsyncResult.match(h.queries.messages, {
-      onInitial: () => [],
-      onFailure: () => [],
-      onSuccess: ({ value }) => value ?? [],
-    })
-    const conversations = AsyncResult.match(h.queries.saved, {
-      onInitial: () => [],
-      onFailure: () => [],
-      onSuccess: ({ value }) => (model.jobId === null ? [] : savedFor(value, model.jobId).conversations),
-    })
-    // A saved conversation goes by its title; one that is just starting, by its first question.
-    const title =
-      conversations.find((c) => c.threadId === model.threadId && model.threadId !== null)?.title ??
-      messages.find((m) => m.role === 'user')?.content ??
-      model.asking
-    const last = messages.at(-1)
-    // The stored question shows up live before the answer; don't show it twice.
-    const pendingQuestion =
-      model.asking !== null && !(last?.role === 'user' && last.content === model.asking) ? model.asking : null
-    return h.section.class('panel', 'chat').children(
-      h.div.class('chat-header').children(
-        title === null
-          ? h.h2.children('Conversation')
-          : h.h2.class('conversation-title').attr('title', title).children(title),
-        h.div.class('chat-actions').children(
-          conversations.length > 0 &&
-            h.button
-              .attr('type', 'button')
-              .class('secondary')
-              .attr('aria-expanded', model.historyOpen ? 'true' : 'false')
-              .attr('aria-controls', 'conversation-history')
-              .on('click', ChatPanelMessage.ToggledHistory())
-              .children(`History (${conversations.length})`),
-          model.threadId !== null &&
-            h.button
-              .attr('type', 'button')
-              .class('secondary')
-              .disabled(model.asking !== null)
-              .on('click', ChatPanelMessage.ClickedNewConversation())
-              .attr('aria-label', 'New conversation')
-              // "New" on a narrow screen (styles.css), so the conversation's title keeps some room.
-              .children('New', h.span.class('wide-only').children(' conversation')),
-        ),
-        model.historyOpen &&
-          conversations.length > 0 &&
-          h.nav
-            .class('history')
-            .attr('id', 'conversation-history')
-            .attr('aria-label', 'Earlier conversations')
-            .children(
-              h.p.class('history-note').children('Saved in this browser only. Starting a new project clears them.'),
-              h.ul.children(
-                ...conversations.map((c) =>
-                  h.li.key(c.threadId).children(
-                    h.button
-                      .attr('type', 'button')
-                      .class('conversation', c.threadId === model.threadId ? 'current' : 'other')
-                      .attr('aria-current', c.threadId === model.threadId ? 'true' : 'false')
-                      .disabled(model.asking !== null)
-                      .on('click', ChatPanelMessage.ClickedSavedConversation({ threadId: c.threadId }))
-                      .children(
-                        h.span.class('title').children(c.title),
-                        h.span.class('when').children(startedLabel(c.startedAt)),
-                      ),
-                  ),
-                ),
-              ),
-            ),
-      ),
-      h.ol
-        .class('turns')
-        .attr('aria-live', 'polite')
-        .children(
-          messages.length === 0 &&
-            model.asking === null &&
-            h.li
-              .class('empty')
-              .children(
-                h.p.class('empty-title').children('Ask anything about the tender documents'),
-                h.p.children('Every answer cites the pages it relies on. Click a citation to open the PDF there.'),
-                h.div
-                  .class('suggestions')
-                  .children(
-                    ...SUGGESTED_QUESTIONS.map((question) =>
-                      h.button
-                        .key(question)
-                        .attr('type', 'button')
-                        .class('suggestion')
-                        .on('click', ChatPanelMessage.ClickedSuggestion({ question }))
-                        .children(question),
-                    ),
-                  ),
-              ),
-          ...messages.map((m) =>
-            h.li
-              .key(m.id)
-              .class('turn', m.role)
-              .children(
-                m.role === 'assistant'
-                  ? AnswerView(h, { markdown: m.content, citations: m.citations, onCite })
-                  : h.div.class('content').children(m.content),
-                SourceList(h, { citations: m.citations, onCite }),
-              ),
-          ),
-          pendingQuestion !== null &&
-            h.li
-              .key('pending-question')
-              .class('turn', 'user')
-              .children(h.div.class('content').children(pendingQuestion)),
-          model.asking !== null &&
-            h.li
-              .key('pending-answer')
-              .class('turn', 'assistant', 'pending')
-              .children(
-                h.span.class('visually-hidden').children('Searching the documents…'),
-                h.span
-                  .key(`phrase-${model.thinkingStep}`)
-                  .class('thinking')
-                  .attr('aria-hidden', 'true')
-                  .children(`${THINKING_PHRASES[model.thinkingStep % THINKING_PHRASES.length]}…`),
-              ),
-        ),
-      model.error !== null && h.p.class('error').attr('role', 'alert').children(model.error),
-      h.form
-        .class('ask')
-        .on('submit', ChatPanelMessage.SubmittedQuestion())
-        .children(
-          h.input
-            .attr('aria-label', 'Question')
-            .attr('placeholder', 'Ask about the FFU documents')
-            .value(model.draft)
-            .disabled(model.asking !== null)
-            .on('input', ({ value }) => ChatPanelMessage.UpdatedDraft({ draft: value })),
-          h.button
-            .attr('type', 'submit')
-            .disabled(model.asking !== null || model.draft.trim() === '')
-            .children('Send'),
-        ),
-    )
+    const state: ChatViewState = {
+      ...model,
+      messages: AsyncResult.match(h.queries.messages, {
+        onInitial: () => [],
+        onFailure: () => [],
+        onSuccess: ({ value }) => value ?? [],
+      }),
+      conversations: AsyncResult.match(h.queries.saved, {
+        onInitial: () => [],
+        onFailure: () => [],
+        onSuccess: ({ value }) => (model.jobId === null ? [] : savedFor(value, model.jobId).conversations),
+      }),
+    }
+    return h.section
+      .class('panel', 'chat')
+      .children(
+        chatHeader(h, state),
+        turnList(h, state),
+        model.error !== null && h.p.class('error').attr('role', 'alert').children(model.error),
+        composer(h, model.draft, model.asking),
+      )
   },
 })
 
-/** Needs `ConversationHistory`, provided once for the app in `main.ts`. */
 export const ChatPanel = ChatPanelNoDeps.pipe(
   Component.provide([
     AskQuestion.layer,

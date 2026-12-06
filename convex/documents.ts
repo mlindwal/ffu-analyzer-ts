@@ -25,7 +25,6 @@ export const generateUploadUrl = mutation({
   handler: (ctx) => runMutation(ctx, generateUploadUrlProgram),
 })
 
-/** A short-lived URL of the document's PDF, or null when it is not a current document. */
 export const fileUrl = query({
   args: { documentId: v.string() },
   handler: (ctx, { documentId }) => runQuery(ctx, fileUrlProgram(documentId)),

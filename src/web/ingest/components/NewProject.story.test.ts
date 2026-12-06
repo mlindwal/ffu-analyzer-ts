@@ -17,7 +17,7 @@ const twoDocuments = {
 }
 
 describe('NewProject', () => {
-  it.effect('uploads only the chosen PDFs and closes once they are up', () =>
+  it.effect('uploads only the chosen PDFs and stays open, even on a click outside, until they are up', () =>
     Effect.gen(function* () {
       const s = yield* Story.make(NewProjectNoDeps, {})
       s.loaded('progress', twoDocuments)
@@ -26,7 +26,6 @@ describe('NewProject', () => {
         .expectExact(UploadFfu.make({ files: [af] }))
       assert.isTrue(s.model.uploading)
 
-      // The upload finishes in the dialog: a stray click outside does not close it.
       s.send(NewProjectMessage.RequestedCloseNewProject({ reason: 'outside-press' }))
       assert.isTrue(s.model.open)
 
@@ -64,7 +63,6 @@ describe('NewProject view', () => {
   it.effect('warns what a new project removes before the files are chosen', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(NewProjectNoDeps, {})
-      // The headless Dialog opens on its trigger (covered by the stories); start from open.
       s.loaded('progress', twoDocuments)
         .given((model) => ({ ...model, open: true }))
         .expect(HtmlLocator.role('dialog'))

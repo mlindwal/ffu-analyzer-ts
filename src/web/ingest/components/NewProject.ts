@@ -1,13 +1,3 @@
-/**
- * The header's New project button: a dialog to choose an FFU's PDFs, which
- * uploads them to Convex storage and starts a server-side ingest job.
- * Processing (extraction, chunking, embeddings) runs on the server, so it
- * survives a closed tab; `IngestStatus` in the sidebar follows it.
- *
- * A new project replaces the current documents and conversations, so the
- * dialog says so before the file picker opens. (Chosen files cannot wait in
- * the Model for a confirmation: a File is not plain data.)
- */
 import { Effect, Schema } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { AsyncResult } from 'effect/reactivity'
@@ -20,7 +10,6 @@ import type { Id } from '../../../../convex/_generated/dataModel.js'
 import { Convex } from '../../backend/Convex.ts'
 import { LiveIngestProgress } from '../../queries/LiveIngestProgress.ts'
 
-// A File is not plain data: it travels in messages and Command args, never in the Model.
 const Files = Schema.Array(Schema.instanceOf(File))
 
 export const NewProjectMessage = UiSchema.TaggedEnum({
@@ -37,7 +26,11 @@ const UploadResponse = Schema.Struct({ storageId: Schema.String })
 
 const isPdf = (file: File) => file.name.toLowerCase().endsWith('.pdf')
 
-/** Uploads every file, then starts one ingest job for all of them (replacing the current documents). */
+const chooseLabel = (uploading: boolean, documentCount: number) => {
+  if (uploading) return 'Uploading…'
+  return documentCount > 0 ? 'Replace with new PDFs…' : 'Choose PDFs…'
+}
+
 export class UploadFfu extends Command.Service<UploadFfu>()('ffu-analyzer-ts/web/ingest/components/UploadFfu', {
   args: { files: Files },
   success: NewProjectMessage,
@@ -56,7 +49,6 @@ export class UploadFfu extends Command.Service<UploadFfu>()('ffu-analyzer-ts/web
         const { storageId } = yield* http
           .execute(HttpClientRequest.post(uploadUrl).pipe(HttpClientRequest.bodyUint8Array(bytes, 'application/pdf')))
           .pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(UploadResponse)), Effect.mapError(failed))
-        // Convex upload URLs answer with a storage id; `ingestJobs.start` validates it with v.id('_storage').
         return { filename: file.name, upload: storageId as Id<'_storage'> }
       })
 
@@ -85,7 +77,6 @@ export const NewProjectNoDeps = Html.component({
   init: () => ({ open: false, uploading: false, uploadError: null }),
   update: {
     RequestedOpenNewProject: ($) => $.evolve({ open: true, uploadError: null }),
-    // Uploads finish in the dialog, so it stays until they are done.
     RequestedCloseNewProject: ($) => ($.model.uploading ? $.model : $.evolve({ open: false })),
     ChoseFiles: ($, { files }) => {
       const pdfs = files.filter(isPdf)
@@ -132,7 +123,7 @@ export const NewProjectNoDeps = Html.component({
                     props: { disabled: uploading },
                   }).children('Cancel'),
                   h.label.class('button', uploading ? 'disabled' : 'enabled').children(
-                    uploading ? 'Uploading…' : documentCount > 0 ? 'Replace with new PDFs…' : 'Choose PDFs…',
+                    chooseLabel(uploading, documentCount),
                     h.input
                       .attrs({ type: 'file', accept: '.pdf,application/pdf' })
                       .prop('multiple', true)

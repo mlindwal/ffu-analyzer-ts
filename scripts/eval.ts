@@ -1,19 +1,9 @@
-/**
- * Runs evals/cases.ts against a deployment through the real chat endpoint
- * (retrieval, tools, model, citations) and prints a scorecard. Costs OpenAI calls,
- * so it is not part of `npm run check`.
- *
- *   npm run eval                    # deployment from .env.local
- *   npm run eval -- warranty turnover   # only these case ids
- *
- * The full report, answers included, goes to evals/results/ (gitignored: it holds document text).
- */
 import { mkdir, writeFile } from 'node:fs/promises'
 import { ConvexHttpClient } from 'convex/browser'
 import { Clock, Config, Console, DateTime, Effect, Schema } from 'effect'
 import { api } from '../convex/_generated/api.js'
 import { cases, type EvalCase } from '../evals/cases.ts'
-import { type Answer, type Score, scoreAnswer, summarize } from '../evals/score.ts'
+import { type Answer, type Score, type Summary, scoreAnswer, summarize } from '../evals/score.ts'
 
 const CONCURRENCY = 3
 const RESULTS_DIR = 'evals/results'
@@ -23,6 +13,43 @@ class EvalCallFailed extends Schema.TaggedError<EvalCallFailed>()('EvalCallFaile
 const encodeReport = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown, { space: 2 }))
 
 const percent = (x: number) => `${Math.round(x * 100)}%`
+
+type ScoredResult = Score & { readonly seconds: number; readonly error: string | null }
+
+const scorecardRow = (s: ScoredResult) =>
+  [
+    s.id.padEnd(24),
+    (s.pass ? 'yes' : 'NO').padEnd(5),
+    (s.pageHit ? 'yes' : 'no').padEnd(5),
+    (s.fileHit ? 'yes' : 'no').padEnd(5),
+    percent(s.factRecall).padEnd(6),
+    `${s.citations}`.padEnd(6),
+    `${s.seconds.toFixed(1)}s`,
+    s.error === null ? '' : `  error: ${s.error.slice(0, 80)}`,
+    s.missingFacts.length === 0 ? '' : `  missing: ${s.missingFacts.join(', ')}`,
+  ].join(' ')
+
+const printScorecard = (scores: ReadonlyArray<ScoredResult>, summary: Summary) =>
+  Console.log(
+    [
+      '\ncase                     pass  page  file  facts  cites  time',
+      ...scores.map(scorecardRow),
+      `\npassed ${summary.passed}/${summary.cases} · page hit ${percent(summary.pageHitRate)} · file hit ${percent(summary.fileHitRate)} · fact recall ${percent(summary.meanFactRecall)}`,
+    ].join('\n'),
+  )
+
+const writeReport = Effect.fn('eval.writeReport')(function* (
+  summary: Summary,
+  results: ReadonlyArray<{ readonly testCase: EvalCase }>,
+  scores: ReadonlyArray<ScoredResult>,
+) {
+  const stamp = DateTime.formatIso(yield* DateTime.now).replace(/[:.]/g, '-')
+  yield* Effect.promise(() => mkdir(RESULTS_DIR, { recursive: true }))
+  const report = { summary, results: results.map((r, i) => ({ ...r, testCase: r.testCase.id, score: scores[i] })) }
+  const json = yield* encodeReport(report).pipe(Effect.orDie)
+  yield* Effect.promise(() => writeFile(`${RESULTS_DIR}/${stamp}.json`, `${json}\n`))
+  yield* Console.log(`Full report: ${RESULTS_DIR}/${stamp}.json`)
+})
 
 const run = Effect.gen(function* () {
   const url = yield* Config.String('CONVEX_URL').pipe(Config.orElse(() => Config.String('VITE_CONVEX_URL')))
@@ -62,13 +89,12 @@ const run = Effect.gen(function* () {
       ),
     { concurrency: CONCURRENCY },
   )
-  const scores: Array<Score & { readonly seconds: number; readonly error: string | null }> = results.map((r) => ({
+  const scores: Array<ScoredResult> = results.map((r) => ({
     ...scoreAnswer(r.testCase, r.answer),
     seconds: r.seconds,
     error: r.error,
   }))
   const summary = summarize(scores)
-  // A new ingest job replaces all documents and threads, so answers after it are not comparable.
   const jobAfter = yield* currentJob.pipe(Effect.orDie)
   if (jobAfter?.id !== jobBefore.id) {
     yield* Console.error(
@@ -77,32 +103,8 @@ const run = Effect.gen(function* () {
     process.exitCode = 1
   }
 
-  yield* Console.log('\ncase                     pass  page  file  facts  cites  time')
-  for (const s of scores) {
-    yield* Console.log(
-      [
-        s.id.padEnd(24),
-        (s.pass ? 'yes' : 'NO').padEnd(5),
-        (s.pageHit ? 'yes' : 'no').padEnd(5),
-        (s.fileHit ? 'yes' : 'no').padEnd(5),
-        percent(s.factRecall).padEnd(6),
-        `${s.citations}`.padEnd(6),
-        `${s.seconds.toFixed(1)}s`,
-        s.error === null ? '' : `  error: ${s.error.slice(0, 80)}`,
-        s.missingFacts.length === 0 ? '' : `  missing: ${s.missingFacts.join(', ')}`,
-      ].join(' '),
-    )
-  }
-  yield* Console.log(
-    `\npassed ${summary.passed}/${summary.cases} · page hit ${percent(summary.pageHitRate)} · file hit ${percent(summary.fileHitRate)} · fact recall ${percent(summary.meanFactRecall)}`,
-  )
-
-  const stamp = DateTime.formatIso(yield* DateTime.now).replace(/[:.]/g, '-')
-  yield* Effect.promise(() => mkdir(RESULTS_DIR, { recursive: true }))
-  const report = { summary, results: results.map((r, i) => ({ ...r, testCase: r.testCase.id, score: scores[i] })) }
-  const json = yield* encodeReport(report).pipe(Effect.orDie)
-  yield* Effect.promise(() => writeFile(`${RESULTS_DIR}/${stamp}.json`, `${json}\n`))
-  yield* Console.log(`Full report: ${RESULTS_DIR}/${stamp}.json`)
+  yield* printScorecard(scores, summary)
+  yield* writeReport(summary, results, scores)
 })
 
 run.pipe(Effect.runPromise)

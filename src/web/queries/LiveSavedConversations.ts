@@ -3,7 +3,6 @@ import { Query } from 'effect/ui'
 import { SavedConversations } from '#domain/SavedConversations'
 import { ConversationHistory } from '../chat/ConversationHistory.ts'
 
-/** This browser's saved conversations, updated as they change. */
 export class LiveSavedConversations extends Query.StreamService<LiveSavedConversations>()(
   'ffu-analyzer-ts/web/queries/LiveSavedConversations',
   {

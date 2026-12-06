@@ -5,7 +5,6 @@ import { AppError } from '#domain/Errors'
 import { api } from '../../../convex/_generated/api.js'
 import { Convex } from '../backend/Convex.ts'
 
-/** The messages of one conversation, pushed by Convex; null once the thread is gone (documents replaced). */
 export class LiveThreadMessages extends Query.StreamService<LiveThreadMessages>()(
   'ffu-analyzer-ts/web/queries/LiveThreadMessages',
   {

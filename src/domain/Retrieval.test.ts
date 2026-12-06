@@ -3,8 +3,7 @@ import { Effect, Schema } from 'effect'
 import { fuseRankings } from './Retrieval.ts'
 
 describe('fuseRankings', () => {
-  it('ranks what both searches agree on first', () => {
-    // "sysselsättningskrav": keyword search finds the exact term, vector search the paraphrases.
+  it('ranks what both searches agree on first (keyword finds the exact term, vector its paraphrases)', () => {
     const vector = ['13.7 p1', '09.1 p14', '13.7 p2']
     const keyword = ['13.7 p2', '13.7 p1', 'KFU 2 p1']
     assert.deepStrictEqual(fuseRankings([vector, keyword]), ['13.7 p1', '13.7 p2', '09.1 p14', 'KFU 2 p1'])

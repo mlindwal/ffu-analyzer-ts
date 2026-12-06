@@ -7,7 +7,6 @@ const rateLimited = new Error(
   'Too many writes per second. Your deployment is limited to 4 MiB bytes written per second.',
 )
 
-/** A mutation call that rejects with `errors` first, then resolves with 'ok'; counts its calls. */
 const flaky = (errors: ReadonlyArray<Error>) => {
   let calls = 0
   const call = () => {

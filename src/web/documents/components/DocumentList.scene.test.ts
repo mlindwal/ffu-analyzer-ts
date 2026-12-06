@@ -35,7 +35,6 @@ describe('DocumentList view', () => {
       s.loaded('documents', documents)
         .expect(Locator.className('count'))
         .toHaveText('2')
-        // Change memos get a group header; a section with a single document does not.
         .expect(Locator.tag('h3'))
         .toHaveCount(1)
         .expect(Locator.className('superseded'))

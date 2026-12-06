@@ -10,7 +10,6 @@ import { runMutation, runQuery } from '#server/convex/run'
 import { internalMutation, internalQuery, query } from './_generated/server.js'
 import { citation } from './validators.ts'
 
-/** Messages of a thread of the current documents; null when the thread is gone. */
 export const messages = query({
   args: { threadId: v.string() },
   handler: (ctx, { threadId }) => runQuery(ctx, listMessages(threadId)),

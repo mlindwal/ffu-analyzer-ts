@@ -1,13 +1,3 @@
-/**
- * Ingest jobs on the database side (see `convex/ingestJobs.ts`).
- *
- * `startJob` records one row per uploaded file and schedules one
- * `ingest.processFile` action per file, so files are processed in parallel by
- * Convex and progress is plain data the UI can watch. A new job makes every
- * older job's data invisible at once; `cleanupStale` then deletes it in small
- * batches, rescheduling itself until nothing stale is left.
- */
-
 import { Effect } from 'effect'
 import type { IngestFileStatus, IngestProgress } from '#domain/Document'
 import { internal } from '../../../convex/_generated/api.js'
@@ -42,7 +32,6 @@ export const startJob = Effect.fn('IngestQueries.startJob')(function* (
   return jobId
 })
 
-/** The file to process, or null when it is gone or belongs to a job that has been replaced. */
 export const findFile = Effect.fn('IngestQueries.findFile')(function* (fileId: Id<'ingestFiles'>) {
   const ctx = yield* QueryCtx
   const file = yield* Effect.promise(() => ctx.db.get(fileId))
@@ -83,14 +72,12 @@ export const progress: Effect.Effect<IngestProgress | null, never, QueryCtx> = E
   }
 })
 
-/** Deletes one batch of stale data and reschedules itself until none is left. */
 export const cleanupStale: Effect.Effect<void, never, MutationCtx> = Effect.gen(function* () {
   const ctx = yield* MutationCtx
   const more = yield* cleanupStaleBatch
   if (more) yield* Effect.promise(() => ctx.scheduler.runAfter(0, internal.ingestJobs.cleanupStale, {}))
 })
 
-/** Deletes one batch of data from the oldest job that is not current. Returns true when more stale data remains. */
 export const cleanupStaleBatch: Effect.Effect<boolean, never, MutationCtx> = Effect.gen(function* () {
   const ctx = yield* MutationCtx
   const current = yield* currentJob(ctx)
@@ -136,7 +123,6 @@ export const cleanupStaleBatch: Effect.Effect<boolean, never, MutationCtx> = Eff
     files,
     (file) =>
       Effect.gen(function* () {
-        // A file still queued never reached its action's cleanup, so its upload is still stored.
         const upload = yield* Effect.promise(() => ctx.db.system.get(file.upload))
         if (upload !== null) yield* Effect.promise(() => ctx.storage.delete(file.upload))
         yield* Effect.promise(() => ctx.db.delete(file._id))

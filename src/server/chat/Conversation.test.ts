@@ -45,7 +45,6 @@ describe('Conversation', () => {
       assert.deepStrictEqual(messages[1]?.citations, [
         { n: 1, documentId: 'doc-1', filename: '13.3 PM Geoteknik.pdf', page: 1 },
       ])
-      // The follow-up sees the first exchange as history, read from the stored thread.
       assert.deepStrictEqual(
         prompts[2]?.content.map((m) => m.role),
         ['system', 'user', 'assistant', 'user'],

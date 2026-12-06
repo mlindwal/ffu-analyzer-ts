@@ -22,7 +22,16 @@
         "noUnusedImports": "error",
         "noUnusedVariables": "error"
       },
+      "complexity": {
+        "noExcessiveCognitiveComplexity": "error",
+        "noExcessiveLinesPerFunction": { "level": "error", "options": { "maxLines": 60 } }
+      },
       "style": {
+        "noNestedTernary": "error",
+        "noIncrementDecrement": "error",
+        "noDefaultExport": "error",
+        "useThrowOnlyError": "error",
+        "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 300 } },
         "noNonNullAssertion": "error",
         "useImportType": "error",
         "useExportType": "error",
@@ -41,18 +50,38 @@
       },
       "suspicious": {
         "noExplicitAny": "error",
-        "noTsIgnore": "error"
+        "noTsIgnore": "error",
+        "noShadow": "error",
+        "noImportCycles": "error",
+        "noConsole": "error",
+        "noDeprecatedImports": "error",
+        "noEvolvingTypes": "error"
       },
       "performance": {
         "noBarrelFile": "error",
         "noReExportAll": "error"
       },
       "nursery": {
-        "noFloatingPromises": "error"
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "useExhaustiveSwitchCases": "error"
       }
     }
   },
   "overrides": [
+    {
+      "includes": ["**/*.test.ts", "**/*.css"],
+      "linter": {
+        "rules": {
+          "complexity": { "noExcessiveLinesPerFunction": "off" },
+          "style": { "noExcessiveLinesPerFile": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["convex/schema.ts", "vite.config.ts", "vitest.config.ts"],
+      "linter": { "rules": { "style": { "noDefaultExport": "off" } } }
+    },
     {
       "includes": ["src/domain/**"],
       "linter": {

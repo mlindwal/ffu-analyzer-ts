@@ -1,5 +1,3 @@
-/** Ingest job bookkeeping as seen from a Convex action (see `IngestQueries.ts` for the database side). */
-
 import { Context, Effect, Layer, Option } from 'effect'
 import type { IngestFileStatus } from '#domain/Document'
 import { internal } from '../../../convex/_generated/api.js'
@@ -25,7 +23,6 @@ export interface FileStatus {
 export class IngestJobs extends Context.Service<
   IngestJobs,
   {
-    /** None when the file is gone or its job was replaced. */
     findFile(fileId: FileId): Effect.Effect<Option.Option<IngestFile>>
     setStatus(fileId: FileId, status: FileStatus): Effect.Effect<void>
   }
@@ -47,7 +44,6 @@ export class IngestJobs extends Context.Service<
     }),
   )
 
-  /** In-memory jobs for tests; `IngestJobsMemory` exposes the files and their status history. */
   static readonly layerMemory = (
     files: ReadonlyArray<readonly [FileId, IngestFile]>,
   ): Layer.Layer<IngestJobs | IngestJobsMemory> =>

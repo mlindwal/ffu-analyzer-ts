@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import { type FfuDocumentRef, latestRevisions, parseFilename, revisionKey } from './FfuDocument.ts'
 
-// Real filenames from the sample FFU package (data/ffu).
-const cases: ReadonlyArray<{ filename: string; expected: Omit<FfuDocumentRef, 'filename'> }> = [
+const realFilenameCases: ReadonlyArray<{ filename: string; expected: Omit<FfuDocumentRef, 'filename'> }> = [
   {
     filename: '09.1 AF Ekalunds Industriområde.pdf',
     expected: { kind: 'section', code: '09.1', title: 'AF Ekalunds Industriområde', revisedOn: null },
@@ -37,7 +36,7 @@ const cases: ReadonlyArray<{ filename: string; expected: Omit<FfuDocumentRef, 'f
 ]
 
 describe('parseFilename', () => {
-  it.each(cases)('$filename', ({ filename, expected }) => {
+  it.each(realFilenameCases)('$filename', ({ filename, expected }) => {
     assert.deepStrictEqual(parseFilename(filename), { filename, ...expected })
   })
 

@@ -14,7 +14,6 @@ describe('App', () => {
       const s = yield* Story.make(App, {})
       s.send(AppMessage.OpenedSource({ source }))
       assert.deepStrictEqual(s.model.viewing, source)
-      // Closing animates first; the viewer stays until the animation is over.
       s.send(AppMessage.ClosedViewer())
       assert.deepStrictEqual([s.model.viewing, s.model.closing], [source, true])
       assert.include(s.subscriptions, 'closing-viewer')
@@ -41,13 +40,11 @@ describe('App', () => {
       assert.include(s.subscriptions, VIEWPORT)
       assert.isNull(s.model.sidebarOpen)
 
-      // Wide: shown by default, so the first toggle hides it.
       s.send(AppMessage.ToggledSidebar())
       assert.isFalse(s.model.sidebarOpen)
       s.send(AppMessage.ToggledSidebar())
       assert.isTrue(s.model.sidebarOpen)
 
-      // Crossing the breakpoint returns to the new layout's default (hidden when narrow).
       s.subscription(VIEWPORT, AppMessage.ChangedViewport({ narrow: true }))
       assert.deepStrictEqual([s.model.narrow, s.model.sidebarOpen], [true, null])
       s.send(AppMessage.ToggledSidebar())
@@ -74,7 +71,6 @@ describe('App', () => {
     Effect.gen(function* () {
       const s = yield* Story.make(App, {})
       s.send(AppMessage.OpenedSource({ source }))
-      // Wide: the viewer sits beside the chat and Escape is left alone.
       assert.notInclude(s.subscriptions, ESCAPE)
       s.subscription(VIEWPORT, AppMessage.ChangedViewport({ narrow: true }))
       assert.include(s.subscriptions, ESCAPE)

@@ -1,13 +1,9 @@
-/**
- * The current documents grouped by section, with superseded revisions marked. Opening one shows it in the
- * viewer; the one the viewer shows is highlighted, and clicking it again closes the viewer.
- */
 import { Schema } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
 import { Component, UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { PageRef } from '#domain/Citations'
-import { type DocumentSummary, groupDocuments } from '#domain/Document'
+import { type DocumentGroup, type DocumentSummary, groupDocuments } from '#domain/Document'
 import { describeFailure } from '../../kit/describeFailure.ts'
 import { LiveDocuments } from '../../queries/LiveDocuments.ts'
 
@@ -28,17 +24,54 @@ const details = (doc: DocumentSummary) =>
     .filter((x) => x !== null)
     .join(' · ')
 
-/** Change memos by number; a section's only document by code and title; revisions by title alone. */
-const documentName = (doc: DocumentSummary, inRevisionGroup: boolean) =>
-  doc.kind === 'changeMemo'
-    ? (doc.code ?? doc.title)
-    : doc.code !== null && !inRevisionGroup
-      ? `${doc.code} ${doc.title}`
-      : doc.title
+const documentName = (doc: DocumentSummary, inRevisionGroup: boolean) => {
+  if (doc.kind === 'changeMemo') return doc.code ?? doc.title
+  return doc.code !== null && !inRevisionGroup ? `${doc.code} ${doc.title}` : doc.title
+}
+
+type Message = typeof DocumentListMessage.Type
+
+const documentItem = (
+  h: Html.H<Message>,
+  doc: DocumentSummary,
+  options: { readonly open: boolean; readonly inRevisionGroup: boolean },
+) =>
+  h.li
+    .key(doc.id)
+    .class('document', doc.isLatest ? 'latest' : 'superseded', options.open && 'open')
+    .children(
+      h.button
+        .attr('type', 'button')
+        .attr('title', options.open ? `Close ${doc.filename}` : doc.filename)
+        .attr('aria-current', options.open ? 'true' : 'false')
+        .on(
+          'click',
+          DocumentListMessage.ClickedDocument({ source: { documentId: doc.id, filename: doc.filename, page: 1 } }),
+        )
+        .children(
+          h.span.class('name').children(documentName(doc, options.inRevisionGroup)),
+          h.span.class('meta').children(details(doc), !doc.isLatest && h.span.class('badge').children('Superseded')),
+        ),
+    )
+
+const groupItem = (h: Html.H<Message>, group: DocumentGroup, openDocumentId: string | null) => {
+  const inRevisionGroup = group.documents.length > 1
+  const headed = inRevisionGroup || !group.key.startsWith('section-')
+  return h.li
+    .key(group.key)
+    .class('group', headed ? 'headed' : 'single')
+    .children(
+      headed && h.h3.children(group.label),
+      h.ul
+        .class('members')
+        .children(
+          ...group.documents.map((doc) => documentItem(h, doc, { open: doc.id === openDocumentId, inRevisionGroup })),
+        ),
+    )
+}
 
 export const DocumentListNoDeps = Html.component({
   name: 'DocumentList',
-  /** The document the viewer shows, if any. */
   props: Schema.Struct({ openDocumentId: Schema.NullOr(Schema.String) }),
   model: Schema.Struct({}),
   message: DocumentListMessage,
@@ -77,53 +110,9 @@ export const DocumentListNoDeps = Html.component({
           onSuccess: ({ value }) =>
             value.length === 0
               ? h.p.class('status').children('No documents yet. Choose the PDFs of a tender package to start.')
-              : h.ul.class('groups').children(
-                  ...groupDocuments(value).map((group) => {
-                    // A section with one document is labelled by the document itself.
-                    const headed = group.documents.length > 1 || !group.key.startsWith('section-')
-                    return h.li
-                      .key(group.key)
-                      .class('group', headed ? 'headed' : 'single')
-                      .children(
-                        headed && h.h3.children(group.label),
-                        h.ul.class('members').children(
-                          ...group.documents.map((doc) =>
-                            h.li
-                              .key(doc.id)
-                              .class(
-                                'document',
-                                doc.isLatest ? 'latest' : 'superseded',
-                                doc.id === h.props.openDocumentId && 'open',
-                              )
-                              .children(
-                                h.button
-                                  .attr('type', 'button')
-                                  .attr(
-                                    'title',
-                                    doc.id === h.props.openDocumentId ? `Close ${doc.filename}` : doc.filename,
-                                  )
-                                  .attr('aria-current', doc.id === h.props.openDocumentId ? 'true' : 'false')
-                                  .on(
-                                    'click',
-                                    DocumentListMessage.ClickedDocument({
-                                      source: { documentId: doc.id, filename: doc.filename, page: 1 },
-                                    }),
-                                  )
-                                  .children(
-                                    h.span.class('name').children(documentName(doc, group.documents.length > 1)),
-                                    h.span
-                                      .class('meta')
-                                      .children(
-                                        details(doc),
-                                        !doc.isLatest && h.span.class('badge').children('Superseded'),
-                                      ),
-                                  ),
-                              ),
-                          ),
-                        ),
-                      )
-                  }),
-                ),
+              : h.ul
+                  .class('groups')
+                  .children(...groupDocuments(value).map((group) => groupItem(h, group, h.props.openDocumentId))),
         }),
       ),
 })

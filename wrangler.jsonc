@@ -1,6 +1,4 @@
 {
-  // Static hosting of the built web app on Cloudflare Workers (assets only, no Worker code).
-  // The app talks to Convex directly; deploy with `npm run deploy:web`.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ffu-analyzer",
   "compatibility_date": "2026-12-01",

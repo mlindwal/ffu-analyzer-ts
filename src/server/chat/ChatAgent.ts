@@ -1,13 +1,3 @@
-/**
- * Answers questions about the processed FFU with a tool-calling loop.
- *
- * The model finds evidence with `search_documents` (hybrid retrieval over
- * chunks) and reads around it with `read_pages`. It cites pages as
- * `[[documentId:page]]`; `resolveCitations` keeps only pages that a tool
- * actually returned in this conversation, so every source shown to the user
- * was seen by the model.
- */
-
 import { Context, Effect, Layer, Option, Ref, Schema } from 'effect'
 import { Chat, LanguageModel, type Prompt, Tool, Toolkit } from 'effect/ai'
 import type { ChatTurn } from '#domain/Chat'
@@ -20,7 +10,6 @@ import { DocumentStore } from '../documents/DocumentStore.ts'
 import { Retriever } from '../retrieval/Retriever.ts'
 
 export const MAX_TOOL_STEPS = 10
-/** Pages returned by one `read_pages` call; keeps one tool result well inside the context window. */
 export const MAX_PAGES_PER_READ = 6
 
 const SearchResults = Schema.Struct({ results: Schema.Array(SearchHit) })
@@ -53,7 +42,6 @@ const ReadPages = Tool.make('read_pages', {
     last_page: Schema.Int.annotate({ description: 'Last page to read, inclusive.' }),
   }),
   success: PagesRead,
-  // "Not found" goes back to the model as the tool result, so it can recover instead of the answer failing.
   failure: DocumentNotFound,
   failureMode: 'return',
 })
@@ -103,26 +91,34 @@ export const systemPrompt = (documents: ReadonlyArray<DocumentSummary>): string 
 const decodeSearch = Schema.decodeUnknownOption(SearchResults)
 const decodePages = Schema.decodeUnknownOption(PagesRead)
 
-/** Every page a tool returned in this conversation, keyed by `pageKey`, valued by filename. */
-export const seenPages = (prompt: Prompt.Prompt): Map<string, string> => {
-  const seen = new Map<string, string>()
-  for (const message of prompt.content) {
-    if (message.role !== 'tool') continue
-    for (const part of message.content) {
-      if (part.type !== 'tool-result' || part.isFailure) continue
-      if (part.name === 'search_documents') {
-        for (const hit of Option.match(decodeSearch(part.result), { onNone: () => [], onSome: (r) => r.results })) {
-          seen.set(pageKey(hit.documentId, hit.page), hit.filename)
-        }
-      } else if (part.name === 'read_pages') {
-        Option.map(decodePages(part.result), (read) => {
-          for (const page of read.pages) seen.set(pageKey(read.documentId, page.page), read.filename)
-        })
-      }
-    }
+type SeenPage = readonly [key: string, filename: string]
+
+const pagesInResult = (name: string, result: unknown): ReadonlyArray<SeenPage> => {
+  if (name === 'search_documents') {
+    return Option.match(decodeSearch(result), {
+      onNone: () => [],
+      onSome: ({ results }) => results.map((hit): SeenPage => [pageKey(hit.documentId, hit.page), hit.filename]),
+    })
   }
-  return seen
+  if (name === 'read_pages') {
+    return Option.match(decodePages(result), {
+      onNone: () => [],
+      onSome: (read) => read.pages.map((page): SeenPage => [pageKey(read.documentId, page.page), read.filename]),
+    })
+  }
+  return []
 }
+
+export const seenPages = (prompt: Prompt.Prompt): Map<string, string> =>
+  new Map(
+    prompt.content.flatMap((message) =>
+      message.role === 'tool'
+        ? message.content.flatMap((part) =>
+            part.type === 'tool-result' && !part.isFailure ? pagesInResult(part.name, part.result) : [],
+          )
+        : [],
+    ),
+  )
 
 export class ChatAgent extends Context.Service<
   ChatAgent,
@@ -150,7 +146,7 @@ export class ChatAgent extends Context.Service<
                 ...history,
                 { role: 'user', content: message },
               ])
-              for (let step = 1; step <= MAX_TOOL_STEPS; step++) {
+              for (let step = 1; step <= MAX_TOOL_STEPS; step += 1) {
                 const response = yield* session.generateText({ prompt: [], toolkit })
                 yield* Effect.annotateCurrentSpan({ steps: step })
                 if (response.toolCalls.length > 0) continue

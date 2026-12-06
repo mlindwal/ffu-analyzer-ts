@@ -1,28 +1,17 @@
-/**
- * Questions about the Ekalund FFU with known answers, checked by hand against the PDFs.
- * A case names where the answer is (file and page) and short facts the answer must state;
- * it never quotes document text. Run with `npm run eval` (see scripts/eval.ts).
- */
-
 export interface ExpectedSource {
-  /** A substring of the filename, e.g. "09.1 AF". */
   readonly file: string
-  /** Pages that hold the answer; a citation of any of them counts. */
   readonly pages: ReadonlyArray<number>
 }
 
 export interface EvalCase {
   readonly id: string
   readonly question: string
-  /** What the answer rests on. Empty for a question the documents do not answer. */
   readonly sources: ReadonlyArray<ExpectedSource>
-  /** Every pattern must match the answer text. */
   readonly facts: ReadonlyArray<RegExp>
 }
 
 const AF = '09.1 AF'
 
-/** The documents do not answer this; the agent should say so. */
 export const ABSTAIN =
   /(framgår inte|hittar (inte|ingen)|finns (inte|ingen)|inte (anges|nämns|angivet|specificera)|saknas)/i
 

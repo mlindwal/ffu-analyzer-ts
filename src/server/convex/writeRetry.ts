@@ -1,8 +1,3 @@
-/**
- * Convex rejects mutations above a deployment's write rate ("Too many writes per second").
- * Ingest writes many embedding rows from parallel actions, so its mutations retry those
- * rejections with backoff. Any other rejection stays a defect, as with `Effect.promise`.
- */
 import { Effect, Schedule, Schema } from 'effect'
 
 export class WriteRateLimited extends Schema.TaggedError<WriteRateLimited>()('WriteRateLimited', {
@@ -15,7 +10,6 @@ class ConvexCallFailed extends Schema.TaggedError<ConvexCallFailed>()('ConvexCal
 
 const isRateLimit = (message: string) => /too many (writes|bytes|requests)|rate limit|overloaded/i.test(message)
 
-/** Runs a mutation call from an action, retrying write-rate rejections for up to about a minute. */
 export const withWriteRetry = <A>(call: () => Promise<A>): Effect.Effect<A> =>
   Effect.tryPromise({
     try: call,

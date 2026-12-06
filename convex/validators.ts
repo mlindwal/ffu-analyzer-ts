@@ -1,4 +1,3 @@
-/** Convex argument validators shared by endpoint files. Mirrors the domain Schemas. */
 import { v } from 'convex/values'
 
 export const ffuDocumentRef = v.object({

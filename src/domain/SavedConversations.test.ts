@@ -64,7 +64,7 @@ describe('SavedConversations', () => {
 
   it(`keeps at most ${MAX_SAVED_CONVERSATIONS} conversations`, () => {
     let history: SavedConversations | null = null
-    for (let i = 0; i < MAX_SAVED_CONVERSATIONS + 5; i++) {
+    for (let i = 0; i < MAX_SAVED_CONVERSATIONS + 5; i += 1) {
       history = applyHistoryChange(
         history,
         HistoryChange.cases.Started.make({ jobId: 'job-1', threadId: `thread-${i}`, title: `Fråga ${i}` }),

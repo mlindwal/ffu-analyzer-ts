@@ -1,7 +1,7 @@
 # Plan
 
 Direction: **grounded, revision-aware Q&A with citations** over an FFU package.
-Answers cite document + page, superseded revisions are down-ranked, and a small eval set
+Answers cite document + page, superseded revisions are flagged to the model and in the UI, and a small eval set
 measures it. Quality over breadth: if time runs short, cut from the bottom of each phase.
 
 ## Phase 0: Foundations and guardrails ✅
@@ -13,12 +13,16 @@ measures it. Quality over breadth: if time runs short, cut from the bottom of ea
 - [x] Vitest + `@effect/vitest`; reference module `src/domain/FfuDocument.ts` with tests
 - [x] `npm run check`, pre-commit hook, GitHub Actions CI
 - [x] AGENTS.md / CLAUDE.md
+- [x] No comments in code (`npm run lint:comments`); ADRs in `docs/adr/`, module contracts in `docs/modules.md`,
+      terms in `docs/GLOSSARY.md`, all kept in step with the code by `npm run lint:docs`
+- [x] Stricter Biome: size limits (60 lines per function, 300 per file), no shadowing, nested ternaries, `++`,
+      default exports, import cycles or `console`
 
 ## Phase 1: Effect backbone ✅
 
 - [x] `src/server/convex/run.ts`: run Effects from query/mutation/action; typed errors → `ConvexError` → decoded in browser
 - [x] Services: `DocumentStore`, `PdfText`, `Ingest`, `ChatAgent` (Effect AI `Chat` + `Toolkit`), OpenAI `LanguageModel` layer
-- [x] Endpoints: `convex/documents.ts`, `convex/ingest.ts`, `convex/chat.ts` (replace `convex/ffu.ts`)
+- [x] Endpoints: `convex/documents.ts`, `convex/ingest.ts`, `convex/chat.ts` (replace the original `ffu` endpoint file)
 - [x] Fixed: document ids by array index → real Convex ids; errors returned as answer text → typed errors;
       unvalidated `JSON.parse` of tool args → Schema'd tool; one failed file aborting processing → per-file report
 - [x] Effect UI app (`App`, `IngestPanel`, `ChatPanel`, live documents query); React removed
@@ -87,7 +91,7 @@ What the evals found and fixed:
 
 - [x] Convex production (EU, `shiny-walrus-8`) seeded with the FFU; evals 10/10 against it
 - [x] Frontend on Cloudflare Workers static assets (`npm run deploy:web`):
-      https://ffu-analyzer.marcus-7d8.workers.dev, checked in headless Chrome
+      https://brick.lindwall.dev/, checked in headless Chrome
 - [x] README: what / why / next
 - [x] UI polish: "New project" wording, rotating loading phrases with a shine (reduced-motion aware),
       suggested first questions, progress bar, restyled panels, sources and viewer header

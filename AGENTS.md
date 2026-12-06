@@ -10,9 +10,36 @@ Effect UI (`effect/ui`) for the browser app, OpenAI as the model provider.
 npm run check   # typecheck (3 projects + Effect diagnostics) → lint → test → build
 ```
 
-A change is done when `npm run check` is green. The pre-commit hook and CI run the same command.
+A change is done when `npm run check` is green and the docs it touches are updated in the same change.
+`lint` is Biome plus two repo checks: no comments in code files, and docs in step with the code
+([ADR 0014](docs/adr/0014-mechanical-guardrails.md)).
+A change is green only if `npm run check` is. The pre-commit hook and CI run the same command.
 Never make it green by weakening config: no new `// @ts-ignore`, `biome-ignore`, rule overrides,
 `any`, `!`, `as` casts on Effect types or per-file exemptions. If a rule seems wrong, stop and say so.
+
+## No comments in code; knowledge lives in docs
+
+Code files (`.ts`, `.js`, `.json[c]`, `.css`, `.html`, tests and scripts included) carry no comments
+([ADR 0001](docs/adr/0001-no-comments-in-code.md)); `npm run lint` rejects them. Put each kind of knowledge where it belongs:
+
+- **What a thing does**: say it with names. Extract a named function or constant, rename a test so its title states
+  the behaviour, rename a fixture after what makes it special.
+- **What a module promises and relies on** (invariants, magic values that must match elsewhere, browser quirks):
+  `docs/modules.md`, under the file's heading. Symbols named there in backticks must exist in that file.
+- **Why it is built this way** (a choice a reviewer could question): an ADR in `docs/adr/`, following its README.
+  Add one in the same change when you choose a library, change a cross-file invariant, or add or relax a guardrail.
+- **Domain words** (AF, ÄTA, ändrings-PM, …): `docs/GLOSSARY.md`.
+
+Docs name code by path and symbol, never by line number. Moving or renaming a symbol named in the docs fails
+`lint:docs` until the docs follow.
+
+## Code shape
+
+Biome enforces, outside tests: functions ≤ 60 lines, files ≤ 300 lines (CSS exempt), bounded cognitive complexity,
+no nested ternaries, no `++`/`--`, no shadowed names, no default exports (except where a tool requires one), no import
+cycles, no `console`. When a limit trips, split along a seam: a view into named pieces (`chat/components/ChatView.ts`),
+messages into their own module to avoid a cycle (`ChatPanelMessage.ts`), an Effect into named steps
+(`viewer/PdfPages.ts`).
 
 ## Effect 4: read the local docs, not your memory
 
@@ -134,7 +161,7 @@ Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_compositi
 
 ## Tests
 
-- Colocate tests as `*.test.ts`. Use `@effect/vitest` (`it.effect`, `it.effect.prop`) and `assert`.
+- Colocate tests as `*.test.ts` (`scripts/*.test.ts` run too). Use `@effect/vitest` (`it.effect`, `it.effect.prop`) and `assert`.
 - Tests never touch the network or a real Convex deployment. Fakes available:
   `DocumentStore.layerMemory` (+ `DocumentStoreMemory`), `IngestJobs.layerMemory` (+ `IngestJobsMemory`),
   `PdfText.layerTest` (pages split on `\f`), `Embeddings.layerTest()` (bag-of-words vectors),

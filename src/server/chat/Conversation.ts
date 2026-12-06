@@ -1,7 +1,3 @@
-/**
- * One question in a persisted conversation: store it, answer it with the thread's
- * history (read on the server, never trusted from the client), store the answer.
- */
 import { Context, Effect, Layer } from 'effect'
 import type { LanguageModelError, NoDocuments, ThreadNotFound, ToolStepLimitExceeded } from '#domain/Errors'
 import { ChatAgent } from './ChatAgent.ts'
@@ -10,7 +6,6 @@ import { ChatThreads, type ThreadId } from './ChatThreads.ts'
 export class Conversation extends Context.Service<
   Conversation,
   {
-    /** Returns the thread id (new when `threadId` is null). On failure the question is removed again. */
     ask(input: {
       readonly threadId: string | null
       readonly message: string

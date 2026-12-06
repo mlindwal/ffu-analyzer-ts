@@ -4,7 +4,8 @@ import { Component } from 'effect/ui'
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing'
 import { Locator } from 'effect/ui/testing'
 import { HistoryChange } from '#domain/SavedConversations'
-import { AskQuestion, ChatPanelEvent, ChatPanelMessage, ChatPanelNoDeps, RecordHistory } from './ChatPanel.ts'
+import { AskQuestion, ChatPanelNoDeps, RecordHistory } from './ChatPanel.ts'
+import { ChatPanelEvent, ChatPanelMessage } from './ChatPanelMessage.ts'
 
 const citation = { n: 1, documentId: 'doc-7', filename: '13.7 Sysselsättningskrav.pdf', page: 2 }
 const messages = [
@@ -30,7 +31,6 @@ describe('ChatPanel view', () => {
         .expectExact(AskQuestion.make({ threadId: null, message: 'Vilka krav?' }))
         .resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
         .loaded('messages', messages)
-        // Not saved yet (no project): the first question names it.
         .expect(HtmlLocator.role('heading', { name: 'Vilka krav?' }))
         .toExist()
         .expect(Locator.tag('strong'))
@@ -70,7 +70,6 @@ describe('ChatPanel view', () => {
         )
         .resolve(RecordHistory, Component.noop)
         .loaded('messages', [])
-        // The heading names the open conversation.
         .expect(HtmlLocator.role('heading', { name: 'När är slutbesiktning?' }))
         .toExist()
         .expect(HtmlLocator.role('button', { name: 'History (2)' }))

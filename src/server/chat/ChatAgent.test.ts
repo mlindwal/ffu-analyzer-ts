@@ -8,8 +8,7 @@ import { DocumentStore } from '../documents/DocumentStore.ts'
 import { Retriever } from '../retrieval/Retriever.ts'
 import { ChatAgent, MAX_PAGES_PER_READ, MAX_TOOL_STEPS } from './ChatAgent.ts'
 
-// Ids follow DocumentStore.layerMemory: doc-1, doc-2, … in this order.
-const documents = [
+const documentsInIdOrder = [
   {
     filename: '13.7 Sysselsättningskrav.pdf',
     pages: [
@@ -29,7 +28,7 @@ const testLayer = (script: ReadonlyArray<ScriptedTurn>) =>
   ChatAgent.layer.pipe(
     Layer.provideMerge(ScriptedLanguageModel.layer(script)),
     Layer.provide(Retriever.layerMemory),
-    Layer.provideMerge(DocumentStore.layerMemory({ documents })),
+    Layer.provideMerge(DocumentStore.layerMemory({ documents: documentsInIdOrder })),
   )
 
 const toolResults = (prompt: Prompt.Prompt | undefined) =>

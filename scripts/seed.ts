@@ -1,11 +1,3 @@
-/**
- * Upload every PDF under data/ to a Convex deployment and start an ingest job,
- * exactly as the browser's file picker does. Processing then runs on the server.
- *
- *   npm run seed                 # uses VITE_CONVEX_URL from .env.local
- *   npm run seed -- 13.1 KFU     # only files whose name contains one of the arguments
- *   CONVEX_URL=https://… npm run seed
- */
 import { readdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { ConvexHttpClient } from 'convex/browser'

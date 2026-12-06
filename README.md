@@ -3,7 +3,7 @@
 Ask grounded questions about a Swedish tender package (förfrågningsunderlag) and get answers that cite
 the exact page, one click away from the PDF.
 
-**Live:** https://ffu-analyzer.marcus-7d8.workers.dev · backend on Convex (EU), frontend on Cloudflare.
+**Live:** https://brick.lindwall.dev/ · backend on Convex (EU), frontend on Cloudflare.
 
 ## What I built, why, and what's next
 
@@ -102,3 +102,4 @@ Deploy: `npx convex deploy` (backend; secrets via `npx convex env set`), then `n
 (builds with `.env.production` and publishes `dist/` to Cloudflare with `wrangler.jsonc`).
 
 Architecture, layer rules and conventions: [AGENTS.md](AGENTS.md). Roadmap: [docs/PLAN.md](docs/PLAN.md).
+Citations, retrieval and revisions in depth, with trade-offs and alternatives: [docs/DEEP-DIVE.md](docs/DEEP-DIVE.md).

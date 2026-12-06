@@ -17,7 +17,6 @@ describe('statusLine', () => {
     assert.strictEqual(statusLine(null), 'No FFU yet. Use New project to choose its PDF files.')
     assert.strictEqual(statusLine(progress('done', 'processing', 'queued')), 'Processing… 1 of 3 files')
     assert.strictEqual(statusLine(progress('done', 'failed')), '1 of 2 files processed, 1 failed')
-    // A finished FFU is counted next to the Documents heading instead.
     assert.isNull(statusLine(progress('done', 'done')))
   })
 })

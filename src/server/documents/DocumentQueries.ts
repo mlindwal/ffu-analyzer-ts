@@ -1,15 +1,3 @@
-/**
- * Database-side document operations, run inside Convex queries and mutations
- * (see `convex/documents.ts`). Actions reach these through `DocumentStore`.
- *
- * Everything is scoped to the current ingest job (the newest `ingestJobs` row);
- * rows of older jobs are invisible here and deleted by `IngestQueries.cleanupStale`.
- *
- * Convex database and storage calls only fail on infrastructure problems,
- * which Convex retries or reports itself, so they run as `Effect.promise`
- * (a rejection is a defect, not a domain error).
- */
-
 import { Effect, Option, Schema } from 'effect'
 import type { PageText } from '#domain/Chunking'
 import type { DocumentSummary } from '#domain/Document'
@@ -19,7 +7,6 @@ import type { Doc, Id } from '../../../convex/_generated/dataModel.js'
 import type { QueryCtx as ConvexQueryCtx } from '../../../convex/_generated/server.js'
 import { MutationCtx, QueryCtx } from '../convex/ConvexCtx.ts'
 
-/** Rows deleted per mutation when removing data in batches (chunks carry ~12 KB of embedding each). */
 export const DELETE_BATCH = 100
 
 export const currentJob = (ctx: ConvexQueryCtx) =>
@@ -35,7 +22,6 @@ const toRef = (doc: Doc<'documents'>): FfuDocumentRef => ({
   revisedOn: Option.getOrNull(decodeIsoDate(doc.revisedOn)),
 })
 
-/** The current job's documents with their `isLatest` flag, sorted by filename. */
 const currentDocuments = (ctx: ConvexQueryCtx) =>
   Effect.gen(function* () {
     const job = yield* currentJob(ctx)
@@ -70,13 +56,8 @@ export const currentJobId: Effect.Effect<Id<'ingestJobs'> | null, never, QueryCt
   return (yield* currentJob(ctx))?._id ?? null
 })
 
-/** Chunks fetched per search list before fusion. */
 export const SEARCH_CANDIDATES = 24
 
-/**
- * Hybrid search: fuses the action's vector hits (best first) with a full-text search
- * over the current job's chunks, and returns the top `limit` as page-level hits.
- */
 export const searchChunks = Effect.fn('DocumentQueries.searchChunks')(function* (input: {
   readonly query: string
   readonly vectorHits: ReadonlyArray<Id<'chunks'>>
@@ -110,7 +91,6 @@ export const searchChunks = Effect.fn('DocumentQueries.searchChunks')(function* 
   return hits
 })
 
-/** Pages `first..last` of a document in the current job, or null when `documentId` is not one. */
 export const findPages = Effect.fn('DocumentQueries.findPages')(function* (input: {
   readonly documentId: string
   readonly first: number
@@ -147,10 +127,8 @@ export const fileUrl = Effect.fn('DocumentQueries.fileUrl')(function* (documentI
   return yield* Effect.promise(() => ctx.storage.getUrl(doc.file))
 })
 
-/** `FfuDocumentRef` as stored: the revision date is a plain string in Convex. */
 export type StoredRef = Omit<FfuDocumentRef, 'revisedOn'> & { readonly revisedOn: string | null }
 
-/** Creates the document row, or returns null when `jobId` is no longer the current job. */
 export const createDocument = Effect.fn('DocumentQueries.createDocument')(function* (input: {
   readonly jobId: Id<'ingestJobs'>
   readonly ref: StoredRef
@@ -165,7 +143,6 @@ export const createDocument = Effect.fn('DocumentQueries.createDocument')(functi
   )
 })
 
-/** Whether `documentId` exists and belongs to the current job (writes for a replaced job are refused). */
 const isCurrentDocument = (ctx: ConvexQueryCtx, documentId: Id<'documents'>) =>
   Effect.gen(function* () {
     const [doc, job] = yield* Effect.all([Effect.promise(() => ctx.db.get(documentId)), currentJob(ctx)])
@@ -214,10 +191,6 @@ export const addChunks = Effect.fn('DocumentQueries.addChunks')(function* (input
   return true
 })
 
-/**
- * Deletes up to `DELETE_BATCH` rows of a document (chunks, then pages, then the
- * document itself). Returns true once the document is fully gone.
- */
 export const deleteDocumentBatch = Effect.fn('DocumentQueries.deleteDocumentBatch')(function* (
   documentId: Id<'documents'>,
 ) {

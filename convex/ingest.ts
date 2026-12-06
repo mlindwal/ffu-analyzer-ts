@@ -19,7 +19,6 @@ const IngestLive = Ingest.layer.pipe(
   ]),
 )
 
-/** Scheduled once per file by `ingestJobs.start`. */
 export const processFile = internalAction({
   args: { fileId: v.id('ingestFiles') },
   handler: (ctx, { fileId }): Promise<void> =>

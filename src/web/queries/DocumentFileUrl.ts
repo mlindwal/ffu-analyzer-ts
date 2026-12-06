@@ -4,7 +4,6 @@ import { AppError } from '#domain/Errors'
 import { api } from '../../../convex/_generated/api.js'
 import { Convex } from '../backend/Convex.ts'
 
-/** Where to load a document's PDF from; null once the document is gone. */
 export class DocumentFileUrl extends Query.StreamService<DocumentFileUrl>()(
   'ffu-analyzer-ts/web/queries/DocumentFileUrl',
   {

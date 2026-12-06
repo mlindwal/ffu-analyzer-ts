@@ -1,7 +1,3 @@
-/**
- * Renders an answer's Markdown without raw HTML (Effect UI's Markdown parser
- * and fold), turning `[n]` references into buttons for their sources.
- */
 import { type Html, Markdown, MarkdownParser } from 'effect/ui/html'
 import type { Citation } from '#domain/Citations'
 
@@ -28,7 +24,7 @@ export const AnswerView = <M>(
   const { document } = MarkdownParser.parseMarkdownLenient(options.markdown)
   return Markdown.view(h, document, {
     views: {
-      Text: (h, { value }) => {
+      Text: (text, { value }) => {
         const parts: Array<ReturnType<typeof chip> | string> = []
         let last = 0
         for (const match of value.matchAll(REFERENCE)) {
@@ -38,7 +34,7 @@ export const AnswerView = <M>(
           last = match.index + match[0].length
         }
         if (parts.length === 0) return value
-        return h.span.children(...parts, value.slice(last))
+        return text.span.children(...parts, value.slice(last))
       },
     },
   }).class('answer')

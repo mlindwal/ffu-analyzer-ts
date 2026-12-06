@@ -1,4 +1,3 @@
-/** Conversations as seen from a Convex action (see `ThreadQueries.ts` for the database side). */
 import { Context, Effect, Layer } from 'effect'
 import type { ChatTurn } from '#domain/Chat'
 import type { Citation } from '#domain/Citations'
@@ -21,7 +20,6 @@ export interface StoredMessage {
 export class ChatThreads extends Context.Service<
   ChatThreads,
   {
-    /** Stores a question; a null `threadId` starts a new thread for the current documents. */
     addQuestion(input: {
       readonly threadId: string | null
       readonly content: string
@@ -74,7 +72,6 @@ export class ChatThreads extends Context.Service<
     }),
   )
 
-  /** In-memory threads for tests; `ChatThreadsMemory` exposes the stored messages. */
   static readonly layerMemory = (options: {
     readonly hasDocuments: boolean
   }): Layer.Layer<ChatThreads | ChatThreadsMemory> =>
@@ -83,7 +80,10 @@ export class ChatThreads extends Context.Service<
       Effect.gen(function* () {
         const memory = yield* ChatThreadsMemory
         let ids = 0
-        const nextId = <A>(prefix: string) => `${prefix}-${++ids}` as A
+        const nextId = <A>(prefix: string) => {
+          ids += 1
+          return `${prefix}-${ids}` as A
+        }
         return ChatThreads.of({
           addQuestion: ({ threadId, content }) =>
             Effect.gen(function* () {

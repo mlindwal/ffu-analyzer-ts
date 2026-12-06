@@ -1,6 +1,4 @@
 {
-  /* Convex functions. Keep the options Convex requires (target/lib/module/isolatedModules/noEmit).
-   * Endpoints here stay thin: decode args, run an Effect program from #server/*, encode the result. */
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "allowJs": true,

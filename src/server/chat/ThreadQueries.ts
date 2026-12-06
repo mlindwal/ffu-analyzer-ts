@@ -1,9 +1,3 @@
-/**
- * Conversations on the database side (see `convex/threads.ts`). A thread belongs to
- * the ingest job that was current when it started; once that job is replaced the
- * thread is gone for the user (its citations would point at deleted documents)
- * and `IngestQueries.cleanupStale` deletes it.
- */
 import { Effect } from 'effect'
 import type { ChatMessage, ChatRole, ChatTurn } from '#domain/Chat'
 import type { Citation } from '#domain/Citations'
@@ -12,7 +6,6 @@ import type { QueryCtx as ConvexQueryCtx } from '../../../convex/_generated/serv
 import { MutationCtx, QueryCtx } from '../convex/ConvexCtx.ts'
 import { currentJob } from '../documents/DocumentQueries.ts'
 
-/** The thread, if `threadId` names one of the current job. */
 const findCurrentThread = (ctx: ConvexQueryCtx, threadId: string) =>
   Effect.gen(function* () {
     const id = ctx.db.normalizeId('threads', threadId)
@@ -39,7 +32,6 @@ export const listMessages = Effect.fn('ThreadQueries.listMessages')(function* (t
   return messages.map((m): ChatMessage => ({ id: m._id, role: m.role, content: m.content, citations: m.citations }))
 })
 
-/** The conversation before `messageId`, as model history. */
 export const historyBefore = Effect.fn('ThreadQueries.historyBefore')(function* (
   threadId: Id<'threads'>,
   messageId: Id<'messages'>,
@@ -52,11 +44,6 @@ export const historyBefore = Effect.fn('ThreadQueries.historyBefore')(function* 
     .map((m): ChatTurn => ({ role: m.role, content: m.content }))
 })
 
-/**
- * Stores the user's question, starting a thread for the current job when `threadId` is null.
- * Called from an action, so refusals are returned as data: a failing mutation would reach
- * the action as an untyped exception.
- */
 export const addQuestion = Effect.fn('ThreadQueries.addQuestion')(function* (input: {
   readonly threadId: string | null
   readonly content: string

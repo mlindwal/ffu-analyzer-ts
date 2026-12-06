@@ -5,7 +5,6 @@ import { AppError } from '#domain/Errors'
 import { api } from '../../../convex/_generated/api.js'
 import { Convex } from '../backend/Convex.ts'
 
-/** The current documents with revision metadata, pushed by Convex whenever they change. */
 export class LiveDocuments extends Query.StreamService<LiveDocuments>()('ffu-analyzer-ts/web/queries/LiveDocuments', {
   args: {},
   success: Schema.Array(DocumentSummary),

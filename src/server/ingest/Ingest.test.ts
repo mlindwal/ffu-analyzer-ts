@@ -10,12 +10,13 @@ const job = 'job-1' as JobId
 const upload = 'upload-1' as StorageId
 const fileId = 'file-1' as FileId
 const filename = 'AF 09.1 Administrativa föreskrifter, 2025-05-20.pdf'
-// PdfText.layerTest splits pages on form feeds.
-const bytes = new TextEncoder().encode('AFB.31 Anbudsgivning\nAnbud senast 2025-06-02.\fAFC.1 Omfattning')
+const twoPagesSplitByFormFeed = new TextEncoder().encode(
+  'AFB.31 Anbudsgivning\nAnbud senast 2025-06-02.\fAFC.1 Omfattning',
+)
 
 const testLayer = (file: { readonly filename: string; readonly jobId: JobId } = { filename, jobId: job }) =>
   Ingest.layer.pipe(
-    Layer.provideMerge(DocumentStore.layerMemory({ uploads: [[upload, bytes]] })),
+    Layer.provideMerge(DocumentStore.layerMemory({ uploads: [[upload, twoPagesSplitByFormFeed]] })),
     Layer.provideMerge(IngestJobs.layerMemory([[fileId, { ...file, upload }]])),
     Layer.provide([PdfText.layerTest, Embeddings.layerTest()]),
   )
@@ -50,7 +51,6 @@ describe('Ingest.processFile', () => {
           { status: 'done', error: null, documentId: doc?.id ?? null },
         ],
       )
-      // The document owns the upload now, for the viewer.
       assert.strictEqual(doc?.file, upload)
       assert.isTrue(store.uploads.has(upload))
     }).pipe(Effect.provide(testLayer())),

@@ -3,14 +3,9 @@ import { Effect } from 'effect'
 import { Component } from 'effect/ui'
 import { Story } from 'effect/ui/testing'
 import { HistoryChange, type SavedConversations } from '#domain/SavedConversations'
-import {
-  AskQuestion,
-  ChatPanelMessage,
-  ChatPanelNoDeps,
-  RecordHistory,
-  SUGGESTED_QUESTIONS,
-  THINKING_PHRASES,
-} from './ChatPanel.ts'
+import { AskQuestion, ChatPanelNoDeps, RecordHistory } from './ChatPanel.ts'
+import { ChatPanelMessage } from './ChatPanelMessage.ts'
+import { SUGGESTED_QUESTIONS, THINKING_PHRASES } from './ChatView.ts'
 
 const turn = (id: string, role: 'user' | 'assistant', content: string) => ({ id, role, content, citations: [] })
 const progress = (jobId: string) => ({ jobId, total: 1, files: [] })
@@ -23,11 +18,9 @@ const saved: SavedConversations = {
   ],
 }
 
-/** A panel before any project exists and with nothing saved: history plays no part. */
-const make = () =>
+const makeWithoutProject = () =>
   Story.make(ChatPanelNoDeps, {}).pipe(Effect.map((s) => s.loaded('project', null).loaded('saved', null)))
 
-/** A panel for project job-1, after it dropped any history of other projects. */
 const makeForProject = (history: SavedConversations | null) =>
   Story.make(ChatPanelNoDeps, {}).pipe(
     Effect.map((s) =>
@@ -40,22 +33,20 @@ const makeForProject = (history: SavedConversations | null) =>
   )
 
 describe('ChatPanel', () => {
-  it.effect('starts a thread with the first question and keeps asking in it', () =>
+  it.effect('shows the question until its stored answer arrives, then asks follow-ups in the same thread', () =>
     Effect.gen(function* () {
-      const s = yield* make()
+      const s = yield* makeWithoutProject()
       s.send(ChatPanelMessage.UpdatedDraft({ draft: '  Vad är sista anbudsdag? ' }))
         .send(ChatPanelMessage.SubmittedQuestion())
         .expectExact(AskQuestion.make({ threadId: null, message: 'Vad är sista anbudsdag?' }))
       assert.strictEqual(s.model.draft, '')
       assert.strictEqual(s.model.asking, 'Vad är sista anbudsdag?')
 
-      // The new thread's messages are still loading: keep showing the question, not an empty list.
       s.resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
       assert.strictEqual(s.model.threadId, 'thread-1')
       assert.strictEqual(s.model.asking, 'Vad är sista anbudsdag?')
       assert.isTrue(s.model.answered)
 
-      // The stored question alone is not enough; the stored answer takes over.
       s.loaded('messages', [turn('m1', 'user', 'Vad är sista anbudsdag?')])
       assert.strictEqual(s.model.asking, 'Vad är sista anbudsdag?')
       const first = [turn('m1', 'user', 'Vad är sista anbudsdag?'), turn('m2', 'assistant', '2025-06-10.')]
@@ -72,7 +63,6 @@ describe('ChatPanel', () => {
         historyOpen: false,
       })
 
-      // In the same thread the answer may be stored before the reply comes back.
       s.send(ChatPanelMessage.UpdatedDraft({ draft: 'Och vitet?' }))
         .send(ChatPanelMessage.SubmittedQuestion())
         .expectExact(AskQuestion.make({ threadId: 'thread-1', message: 'Och vitet?' }))
@@ -85,7 +75,7 @@ describe('ChatPanel', () => {
 
   it.effect('ignores empty questions and questions while one is being answered', () =>
     Effect.gen(function* () {
-      const s = yield* make()
+      const s = yield* makeWithoutProject()
       s.send(ChatPanelMessage.UpdatedDraft({ draft: '   ' })).send(ChatPanelMessage.SubmittedQuestion())
       assert.lengthOf(s.pending, 0)
 
@@ -98,7 +88,7 @@ describe('ChatPanel', () => {
 
   it.effect('puts a failed question back and leaves a replaced thread', () =>
     Effect.gen(function* () {
-      const s = yield* make()
+      const s = yield* makeWithoutProject()
       s.given((model) => ({ ...model, threadId: 'thread-1', draft: 'Hej' }), { messages: [] })
         .send(ChatPanelMessage.SubmittedQuestion())
         .resolve(
@@ -121,7 +111,7 @@ describe('ChatPanel', () => {
 
   it.effect('starts over on New conversation', () =>
     Effect.gen(function* () {
-      const s = yield* make()
+      const s = yield* makeWithoutProject()
       s.given((model) => ({ ...model, threadId: 'thread-1', error: 'old' }), { messages: [] }).send(
         ChatPanelMessage.ClickedNewConversation(),
       )
@@ -141,7 +131,7 @@ describe('ChatPanel', () => {
 
   it.effect('rotates the loading phrase only while an answer is on its way', () =>
     Effect.gen(function* () {
-      const s = yield* make()
+      const s = yield* makeWithoutProject()
       assert.deepStrictEqual(s.subscriptions, [])
 
       s.send(ChatPanelMessage.UpdatedDraft({ draft: 'Vad gäller för vite?' }))
@@ -164,7 +154,7 @@ describe('ChatPanel', () => {
 
   it.effect('asks a suggested question in one click', () =>
     Effect.gen(function* () {
-      const s = yield* make()
+      const s = yield* makeWithoutProject()
       s.send(ChatPanelMessage.ClickedSuggestion({ question: SUGGESTED_QUESTIONS[0] }))
         .expectExact(AskQuestion.make({ threadId: null, message: SUGGESTED_QUESTIONS[0] }))
         .resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
@@ -180,7 +170,7 @@ describe('ChatPanel', () => {
     }),
   )
 
-  it.effect('remembers a conversation started under the current project', () =>
+  it.effect('remembers a conversation started under the current project once, however many questions follow', () =>
     Effect.gen(function* () {
       const s = yield* makeForProject(null)
       assert.strictEqual(s.model.threadId, null)
@@ -197,7 +187,6 @@ describe('ChatPanel', () => {
         )
         .resolve(RecordHistory, Component.noop)
         .loaded('messages', [turn('m1', 'user', SUGGESTED_QUESTIONS[1]), turn('m2', 'assistant', '1 %.')])
-        // Later questions go to the same conversation; it is saved once.
         .send(ChatPanelMessage.UpdatedDraft({ draft: 'Och bonus?' }))
         .send(ChatPanelMessage.SubmittedQuestion())
         .resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-9' }))

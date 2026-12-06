@@ -1,5 +1,4 @@
 {
-  // Server-side + shared code: Node, no DOM. The web app and Convex have their own tsconfig.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023"],

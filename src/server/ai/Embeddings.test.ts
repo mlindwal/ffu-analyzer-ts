@@ -5,8 +5,7 @@ import { TestClock } from 'effect/testing'
 import { EmbeddingError } from '#domain/Errors'
 import { EMBEDDING_BATCH, Embeddings, hashEmbed } from './Embeddings.ts'
 
-/** A fake provider that fails with `errors` first, then embeds each input as [length]; records batch sizes. */
-const fakeModel = (errors: ReadonlyArray<AiError.AiErrorReason>) => {
+const fakeModelFailingFirst = (errors: ReadonlyArray<AiError.AiErrorReason>) => {
   const calls: Array<number> = []
   const layer = Layer.effect(
     EmbeddingModel.EmbeddingModel,
@@ -28,7 +27,7 @@ const embedAll = (texts: ReadonlyArray<string>) => Embeddings.use((e) => e.embed
 
 describe('Embeddings', () => {
   it.effect('batches inputs and keeps their order', () => {
-    const fake = fakeModel([])
+    const fake = fakeModelFailingFirst([])
     const texts = Array.from({ length: EMBEDDING_BATCH * 2 + 3 }, (_, i) => 'x'.repeat(i + 1))
     return Effect.gen(function* () {
       const vectors = yield* embedAll(texts)
@@ -41,7 +40,7 @@ describe('Embeddings', () => {
   })
 
   it.effect('retries rate limits with backoff', () => {
-    const fake = fakeModel([new AiError.RateLimitError({}), new AiError.RateLimitError({})])
+    const fake = fakeModelFailingFirst([new AiError.RateLimitError({}), new AiError.RateLimitError({})])
     return Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(embedAll(['Mängdförteckning']))
       yield* TestClock.adjust('1 minute')
@@ -52,7 +51,7 @@ describe('Embeddings', () => {
   })
 
   it.effect('fails fast with EmbeddingError on a non-retryable error', () => {
-    const fake = fakeModel([new AiError.AuthenticationError({ kind: 'InvalidKey' })])
+    const fake = fakeModelFailingFirst([new AiError.AuthenticationError({ kind: 'InvalidKey' })])
     return Effect.gen(function* () {
       const error = yield* Effect.flip(embedAll(['a']))
       assert.instanceOf(error, EmbeddingError)

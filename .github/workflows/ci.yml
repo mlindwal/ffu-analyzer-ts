@@ -15,5 +15,4 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # typecheck (3 projects + Effect diagnostics) → lint (Biome + layer rules) → test → build
       - run: npm run check

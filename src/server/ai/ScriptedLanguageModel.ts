@@ -1,12 +1,3 @@
-/**
- * Test double for `LanguageModel`: replays a script of turns and records every
- * prompt it was sent. Use it in tests instead of the network.
- *
- *   ScriptedLanguageModel.layer([
- *     { toolCalls: [{ name: 'read_document', params: { document_id: 'doc-1' } }] },
- *     { text: 'The deadline is 2025-06-01.' },
- *   ])
- */
 import { Context, Effect, Layer, Stream } from 'effect'
 import { AiError, LanguageModel, type Prompt, type Response } from 'effect/ai'
 
@@ -34,13 +25,11 @@ const toParts = (turn: ScriptedTurn, index: number): Array<Response.PartEncoded>
         { type: 'finish', reason: 'tool-calls', usage },
       ]
 
-/** Every prompt the scripted model received, in order. */
 export class ScriptedPrompts extends Context.Service<ScriptedPrompts, Array<Prompt.Prompt>>()(
   'ffu-analyzer-ts/server/ai/ScriptedLanguageModel/ScriptedPrompts',
 ) {}
 
 export const ScriptedLanguageModel = {
-  /** Fails with an AiError once the script runs out, so a test notices an unexpected extra turn. */
   layer: (script: ReadonlyArray<ScriptedTurn>): Layer.Layer<LanguageModel.LanguageModel | ScriptedPrompts> =>
     Layer.effect(
       LanguageModel.LanguageModel,

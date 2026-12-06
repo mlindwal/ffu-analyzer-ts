@@ -1,18 +1,6 @@
-/**
- * Splitting extracted document text into retrieval chunks.
- *
- * Chunks never cross a page boundary, so every chunk (and every citation built
- * from it) points at exactly one page. Within a page, text is packed by
- * paragraph up to `maxChars`; a paragraph longer than that is split at
- * sentence or word boundaries. Consecutive chunks of a page share up to
- * `overlapChars` of text so a sentence cut at a boundary is still findable.
- *
- * Pure module.
- */
 import { Schema } from 'effect'
 
 export const PageText = Schema.Struct({
-  /** 1-based page number. */
   page: Schema.Number,
   text: Schema.String,
 })
@@ -20,7 +8,6 @@ export type PageText = typeof PageText.Type
 
 export const Chunk = Schema.Struct({
   page: Schema.Number,
-  /** Position of the chunk within its document, 0-based. */
   ordinal: Schema.Number,
   text: Schema.String,
 })
@@ -33,7 +20,6 @@ export interface ChunkOptions {
 
 export const defaultChunkOptions: ChunkOptions = { maxChars: 1800, overlapChars: 200 }
 
-/** Collapse PDF extraction noise: runs of spaces, trailing spaces, 3+ blank lines. */
 export const normalizeText = (text: string): string =>
   text
     .replace(/\r\n?/g, '\n')
@@ -42,15 +28,18 @@ export const normalizeText = (text: string): string =>
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 
-/** Split `text` into pieces of at most `max` chars, preferring sentence, then word boundaries. */
+const cutPosition = (window: string, max: number): number => {
+  const sentenceEnd = Math.max(window.lastIndexOf('. '), window.lastIndexOf('.\n'), window.lastIndexOf('\n'))
+  if (sentenceEnd > max / 2) return sentenceEnd + 1
+  const wordEnd = window.lastIndexOf(' ')
+  return wordEnd > max / 2 ? wordEnd : max
+}
+
 const splitLong = (text: string, max: number): Array<string> => {
   const pieces: Array<string> = []
   let rest = text
   while (rest.length > max) {
-    const window = rest.slice(0, max)
-    const sentenceEnd = Math.max(window.lastIndexOf('. '), window.lastIndexOf('.\n'), window.lastIndexOf('\n'))
-    const wordEnd = window.lastIndexOf(' ')
-    const cut = sentenceEnd > max / 2 ? sentenceEnd + 1 : wordEnd > max / 2 ? wordEnd : max
+    const cut = cutPosition(rest.slice(0, max), max)
     pieces.push(rest.slice(0, cut).trim())
     rest = rest.slice(cut).trim()
   }
@@ -58,7 +47,6 @@ const splitLong = (text: string, max: number): Array<string> => {
   return pieces
 }
 
-/** The last `overlap` chars of `text`, starting at a word boundary. */
 const tail = (text: string, overlap: number): string => {
   if (overlap <= 0 || text.length <= overlap) return overlap <= 0 ? '' : text
   const slice = text.slice(-overlap)
@@ -89,13 +77,10 @@ const chunkPage = (text: string, { maxChars, overlapChars }: ChunkOptions): Arra
   return chunks
 }
 
-/** Chunk a document's pages. Empty pages (e.g. drawings without a text layer) yield no chunks. */
 export const chunkPages = (
   pages: ReadonlyArray<PageText>,
   options: ChunkOptions = defaultChunkOptions,
 ): Array<Chunk> => {
-  let ordinal = 0
-  return pages.flatMap(({ page, text }) =>
-    chunkPage(text, options).map((chunk) => ({ page, ordinal: ordinal++, text: chunk })),
-  )
+  const pageChunks = pages.flatMap(({ page, text }) => chunkPage(text, options).map((chunk) => ({ page, text: chunk })))
+  return pageChunks.map(({ page, text }, ordinal) => ({ page, ordinal, text }))
 }

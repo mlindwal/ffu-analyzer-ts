@@ -1,8 +1,3 @@
-/**
- * Finds the pages relevant to a question: vector search (meaning) fused with
- * full-text search (exact terms such as AMA codes or "sysselsättningskrav")
- * over the current ingest job's chunks. See `DocumentQueries.searchChunks`.
- */
 import { Context, Effect, Layer } from 'effect'
 import type { EmbeddingError } from '#domain/Errors'
 import type { SearchHit } from '#domain/Retrieval'
@@ -12,9 +7,7 @@ import { Embeddings } from '../ai/Embeddings.ts'
 import { ActionCtx } from '../convex/ConvexCtx.ts'
 import { DocumentStoreMemory } from '../documents/DocumentStore.ts'
 
-/** Results returned to the model per search. */
 export const SEARCH_LIMIT = 8
-/** Vector candidates fetched before fusion (Convex allows up to 256). */
 const VECTOR_CANDIDATES = 24
 
 export class Retriever extends Context.Service<
@@ -57,7 +50,6 @@ export class Retriever extends Context.Service<
     }),
   )
 
-  /** Word-overlap search over `DocumentStore.layerMemory`'s pages, one hit per matching page. */
   static readonly layerMemory: Layer.Layer<Retriever, never, DocumentStoreMemory> = Layer.effect(
     Retriever,
     Effect.gen(function* () {

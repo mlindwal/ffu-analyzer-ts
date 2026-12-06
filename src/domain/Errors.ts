@@ -1,10 +1,3 @@
-/**
- * Errors that cross the Convex boundary.
- *
- * The server fails with these, the Convex adapter encodes them into
- * `ConvexError` data, and the browser decodes that data back with `AppError`.
- * Anything else (a defect) reaches the browser as `InternalError`.
- */
 import { Schema } from 'effect'
 
 export class DocumentNotFound extends Schema.TaggedError<DocumentNotFound>()('DocumentNotFound', {
@@ -55,7 +48,6 @@ export const AppError = Schema.Union([
 ])
 export type AppError = typeof AppError.Type
 
-/** A short, user-facing description of an error. */
 export const describeAppError = (error: AppError): string => {
   switch (error._tag) {
     case 'DocumentNotFound':

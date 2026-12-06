@@ -1,14 +1,7 @@
-/**
- * Text → vectors for retrieval. Wraps Effect AI's `EmbeddingModel` with the
- * policies ingestion needs: fixed batch size, bounded concurrency, and
- * retries with backoff for rate limits and transient network errors.
- */
-
 import { Context, Effect, Layer, Schedule } from 'effect'
 import { EmbeddingModel } from 'effect/ai'
 import { EmbeddingError } from '#domain/Errors'
 
-/** Inputs per embedding request. */
 export const EMBEDDING_BATCH = 96
 const CONCURRENT_REQUESTS = 2
 
@@ -17,7 +10,6 @@ export type Vector = ReadonlyArray<number>
 export class Embeddings extends Context.Service<
   Embeddings,
   {
-    /** One vector per input, in input order. */
     embedAll(texts: ReadonlyArray<string>): Effect.Effect<ReadonlyArray<Vector>, EmbeddingError>
   }
 >()('ffu-analyzer-ts/server/ai/Embeddings') {
@@ -27,7 +19,6 @@ export class Embeddings extends Context.Service<
       const model = yield* EmbeddingModel.EmbeddingModel
       const embedBatch = (batch: ReadonlyArray<string>) =>
         model.embedMany(batch).pipe(
-          // Rate limits and transient network errors: capped, jittered exponential backoff, at most 5 retries.
           Effect.retry(($) =>
             $(Schedule.min([Schedule.exponential('500 millis'), Schedule.spaced('10 seconds')])).pipe(
               Schedule.jittered,
@@ -49,10 +40,6 @@ export class Embeddings extends Context.Service<
     }),
   )
 
-  /**
-   * Deterministic bag-of-words vectors: texts sharing words get similar vectors.
-   * Good enough to test retrieval wiring without a network.
-   */
   static readonly layerTest = (dimensions = 64): Layer.Layer<Embeddings> =>
     Layer.succeed(
       Embeddings,

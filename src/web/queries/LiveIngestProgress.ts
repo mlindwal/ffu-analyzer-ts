@@ -5,7 +5,6 @@ import { AppError } from '#domain/Errors'
 import { api } from '../../../convex/_generated/api.js'
 import { Convex } from '../backend/Convex.ts'
 
-/** Server-side progress of the current ingest job (null before the first one), pushed by Convex. */
 export class LiveIngestProgress extends Query.StreamService<LiveIngestProgress>()(
   'ffu-analyzer-ts/web/queries/LiveIngestProgress',
   {

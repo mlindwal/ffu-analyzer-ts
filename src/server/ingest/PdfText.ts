@@ -3,7 +3,6 @@ import { extractText, getDocumentProxy } from 'unpdf'
 import type { PageText } from '#domain/Chunking'
 import { PdfExtractionError } from '#domain/Errors'
 
-/** Per-page plain-text extraction from PDF bytes. */
 export class PdfText extends Context.Service<
   PdfText,
   {
@@ -25,7 +24,6 @@ export class PdfText extends Context.Service<
     }),
   )
 
-  /** Treats the bytes as UTF-8 text with pages separated by form feeds (\f); fails for `*.broken.pdf`. */
   static readonly layerTest: Layer.Layer<PdfText> = Layer.succeed(
     PdfText,
     PdfText.of({

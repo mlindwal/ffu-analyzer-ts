@@ -1,8 +1,3 @@
-/**
- * The sidebar's word on the current FFU, shown only when it needs attention:
- * none yet, processing (with a progress bar), or files that failed. A finished
- * FFU says nothing here; the Documents heading counts it.
- */
 import { Schema } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
 import { Component, UiSchema } from 'effect/ui'
@@ -30,7 +25,6 @@ export const IngestStatusNoDeps = Html.component({
 }).make({
   init: () => ({}),
   update: {},
-  // A wrapper that takes no room of its own (display: contents); empty when all is well.
   view: (h) =>
     h.div.class('ingest-status').children(
       AsyncResult.match(h.queries.progress, {

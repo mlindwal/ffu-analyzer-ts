@@ -1,9 +1,3 @@
-/**
- * This browser's saved conversations (see `#domain/SavedConversations`), kept
- * in `localStorage` through a `KeyValueStore`. One shared value for the whole
- * app: provide the Layer once, in `main.ts`. Storage problems (private mode,
- * a full quota, edited data) only cost the history, never the chat.
- */
 import { Clock, Context, Effect, Layer, Option, type Stream, SubscriptionRef } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
 import { applyHistoryChange, type HistoryChange, SavedConversations } from '#domain/SavedConversations'
@@ -13,12 +7,10 @@ export const STORAGE_KEY = 'ffu-analyzer/conversations'
 export class ConversationHistory extends Context.Service<
   ConversationHistory,
   {
-    /** The saved history now and after every change. */
     readonly changes: Stream.Stream<SavedConversations | null>
     record(change: HistoryChange): Effect.Effect<void>
   }
 >()('ffu-analyzer-ts/web/chat/ConversationHistory') {
-  /** Backed by the given `KeyValueStore` (`KeyValueStore.layerStorage(() => localStorage)` in the app). */
   static readonly layer: Layer.Layer<ConversationHistory, never, KeyValueStore.KeyValueStore> = Layer.effect(
     ConversationHistory,
     Effect.gen(function* () {
@@ -46,7 +38,6 @@ export class ConversationHistory extends Context.Service<
     }),
   )
 
-  /** In memory, for tests and stories. */
   static readonly layerMemory: Layer.Layer<ConversationHistory> = ConversationHistory.layer.pipe(
     Layer.provide(KeyValueStore.layerMemory),
   )

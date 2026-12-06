@@ -1,6 +1,4 @@
 {
-  // Web tests (stories, scenes, command tests): the browser environment plus the test files that
-  // tsconfig.json leaves out of the app build. Run by `npm run typecheck:web`.
   "extends": "./tsconfig.json",
   "include": ["."],
   "exclude": []

@@ -2,16 +2,16 @@ import { assert, layer } from '@effect/vitest'
 import { Effect, Layer } from 'effect'
 import { LanguageModelError, ThreadNotFound } from '#domain/Errors'
 import { Convex } from '../../backend/Convex.ts'
-import { AskQuestion, ChatPanelMessage } from './ChatPanel.ts'
+import { AskQuestion } from './ChatPanel.ts'
+import { ChatPanelMessage } from './ChatPanelMessage.ts'
 
-const fakeBackend = Convex.layerTest({
-  'chat:ask': ({ threadId, message }: { readonly threadId: string | null; readonly message: string }) =>
-    message === 'boom'
-      ? Effect.fail(new LanguageModelError({ message: 'rate limited' }))
-      : threadId === 'gone'
-        ? Effect.fail(new ThreadNotFound({ threadId }))
-        : Effect.succeed(threadId ?? 'thread-1'),
-})
+const fakeAsk = ({ threadId, message }: { readonly threadId: string | null; readonly message: string }) => {
+  if (message === 'boom') return Effect.fail(new LanguageModelError({ message: 'rate limited' }))
+  if (threadId === 'gone') return Effect.fail(new ThreadNotFound({ threadId }))
+  return Effect.succeed(threadId ?? 'thread-1')
+}
+
+const fakeBackend = Convex.layerTest({ 'chat:ask': fakeAsk })
 
 layer(AskQuestion.layer.pipe(Layer.provide(fakeBackend)))('AskQuestion', (it) => {
   it.effect('reports the thread the question went to', () =>

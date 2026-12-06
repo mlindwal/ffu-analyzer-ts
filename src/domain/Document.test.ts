@@ -2,7 +2,6 @@ import { assert, describe, it } from '@effect/vitest'
 import { type DocumentSummary, groupDocuments } from './Document.ts'
 import { latestRevisions, parseFilename } from './FfuDocument.ts'
 
-// Real filenames from the Ekalund FFU, in upload order.
 const filenames = [
   '13.7 Sysselsättningskrav.pdf',
   '6.3 Avsteg MER Anläggning 23.pdf',

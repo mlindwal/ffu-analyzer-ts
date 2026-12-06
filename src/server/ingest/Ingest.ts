@@ -1,8 +1,3 @@
-/**
- * Processing of one uploaded file: extract pages → parse revision metadata →
- * chunk → embed → store. Runs as one Convex action per file (`convex/ingest.ts`).
- */
-
 import { Cause, Context, Effect, Exit, Layer, Option } from 'effect'
 import { chunkPages, normalizeText } from '#domain/Chunking'
 import { describeAppError } from '#domain/Errors'
@@ -15,10 +10,6 @@ import { PdfText } from './PdfText.ts'
 export class Ingest extends Context.Service<
   Ingest,
   {
-    /**
-     * Process one queued file and record the outcome on it (done, or failed with a reason).
-     * Never fails: per-file problems are data for the UI, not errors for the caller.
-     */
     processFile(fileId: FileId): Effect.Effect<void>
   }
 >()('ffu-analyzer-ts/server/ingest/Ingest') {
@@ -55,10 +46,9 @@ export class Ingest extends Context.Service<
           yield* Effect.annotateCurrentSpan({ filename: file.filename })
           yield* jobs.setStatus(fileId, { status: 'processing', error: null, documentId: null })
 
-          // A saved document keeps its PDF for the viewer; otherwise the upload is no longer needed.
           const exit = yield* pipeline(file).pipe(
-            Effect.onExit((exit) =>
-              Exit.isSuccess(exit) && Option.isSome(exit.value) ? Effect.void : store.deleteUpload(file.upload),
+            Effect.onExit((outcome) =>
+              Exit.isSuccess(outcome) && Option.isSome(outcome.value) ? Effect.void : store.deleteUpload(file.upload),
             ),
             Effect.exit,
           )

@@ -1,10 +1,3 @@
-/**
- * Shows one page of a document. Wide screens use the browser's own PDF viewer
- * (`#page=`, with its search and zoom); narrow ones draw the pages at the
- * screen's width (`../PdfPages.ts`), since phone browsers show a framed PDF at
- * its printed size or not at all. Changing the page re-keys the frame or the
- * pages, since a hash change alone does not make every browser's viewer jump.
- */
 import { Schema } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
 import { Component, Mount, UiSchema } from 'effect/ui'
@@ -24,7 +17,6 @@ export const PdfViewerEvent = UiSchema.TaggedEnum({ Closed: {} })
 export const PdfViewerNoDeps = Html.component({
   name: 'PdfViewer',
   props: Schema.Struct({ source: PageRef, narrow: Schema.Boolean }),
-  /** How the drawn pages fared, for the document and page in `key` (`documentId:page`). */
   model: Schema.Struct({
     pages: Schema.NullOr(Schema.Struct({ key: Schema.String, failed: Schema.NullOr(Schema.String) })),
   }),

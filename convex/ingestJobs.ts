@@ -11,7 +11,6 @@ import type { Id } from './_generated/dataModel.js'
 import { internalMutation, internalQuery, mutation, query } from './_generated/server.js'
 import { ingestFileStatus } from './validators.ts'
 
-/** Replace all documents with the uploaded files. Processing continues on the server. */
 export const start = mutation({
   args: { files: v.array(v.object({ filename: v.string(), upload: v.id('_storage') })) },
   handler: (ctx, { files }): Promise<Id<'ingestJobs'>> => runMutation(ctx, startJob(files)),

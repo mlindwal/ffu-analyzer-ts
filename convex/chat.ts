@@ -24,7 +24,6 @@ const ConversationLive = Conversation.layer.pipe(
   ]),
 )
 
-/** Ask a question in a thread (null starts one). Returns the thread id; messages arrive via `threads.messages`. */
 export const ask = action({
   args: { threadId: v.union(v.string(), v.null()), message: v.string() },
   handler: (ctx, input): Promise<string> =>

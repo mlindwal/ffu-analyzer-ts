@@ -98,4 +98,5 @@ What the evals found and fixed:
 - [x] Conversation history per browser (`localStorage`, scoped to the project, cleared by a new one);
       the open conversation survives a reload
 - [ ] Decide on uploads in production (open, access code, or read-only)
-- [ ] Merge to main, push the private repo, invite reviewers
+- [x] Merge to main (history flattened into one commit per phase or topic)
+- [ ] Push the private repo, invite reviewers

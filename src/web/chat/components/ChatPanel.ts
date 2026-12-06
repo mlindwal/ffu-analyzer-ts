@@ -70,6 +70,15 @@ const answerStored = (messages: ReadonlyArray<ChatMessage> | null | undefined, q
   return asked?.role === 'user' && asked.content === question && answer?.role === 'assistant'
 }
 
+const askingModel = (question: string) => ({
+  draft: '',
+  error: null,
+  asking: question,
+  thinkingStep: 0,
+  restored: true,
+  historyOpen: false,
+})
+
 export const ChatPanelNoDeps = Html.component({
   name: 'ChatPanel',
   model: Schema.Struct({
@@ -123,26 +132,12 @@ export const ChatPanelNoDeps = Html.component({
     SubmittedQuestion: ($) => {
       const question = $.model.draft.trim()
       if (question === '' || $.model.asking !== null) return $.model
-      return $.evolve({
-        draft: '',
-        error: null,
-        asking: question,
-        thinkingStep: 0,
-        restored: true,
-        historyOpen: false,
-      }).run(AskQuestion.make({ threadId: $.model.threadId, message: question }))
+      return $.evolve(askingModel(question)).run(AskQuestion.make({ threadId: $.model.threadId, message: question }))
     },
     ClickedSuggestion: ($, { question }) =>
       $.model.asking !== null
         ? $.model
-        : $.evolve({
-            draft: '',
-            error: null,
-            asking: question,
-            thinkingStep: 0,
-            restored: true,
-            historyOpen: false,
-          }).run(AskQuestion.make({ threadId: $.model.threadId, message: question })),
+        : $.evolve(askingModel(question)).run(AskQuestion.make({ threadId: $.model.threadId, message: question })),
     ClickedNewConversation: ($) => {
       const next = $.evolve({ threadId: null, error: null, restored: true, historyOpen: false })
       return $.model.jobId === null

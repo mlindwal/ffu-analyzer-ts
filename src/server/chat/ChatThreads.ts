@@ -108,10 +108,8 @@ export class ChatThreads extends Context.Service<
             }),
           deleteMessage: (messageId) =>
             Effect.sync(() => {
-              memory.messages.splice(
-                memory.messages.findIndex((m) => m.id === messageId),
-                1,
-              )
+              const index = memory.messages.findIndex((m) => m.id === messageId)
+              if (index !== -1) memory.messages.splice(index, 1)
             }),
         })
       }),

@@ -71,7 +71,7 @@ Requirements: Node 24+, an OpenAI API key and the FFU document set.
 npm install
 ```
 
-2. Unzip the FFU files into [data](data).
+2. Unzip the FFU files into `data/` (gitignored: tender documents never go into the repo).
 3. Start the backend ([Convex](https://docs.convex.dev)) and leave it running. The first run asks whether to log in or to run locally without an account; either works.
 
 ```bash

@@ -790,8 +790,9 @@ These are known and visible in the code, and good places to contribute:
 - **Swedish text search** is word-based and doesn't split compound words, so `krav` won't find
   `sysselsättningskrav`. Embeddings partly cover this.
 - **No streaming**: answers arrive whole (median about 10 s); the UI shows progress phrases meanwhile.
-- **One shared project, no access control**: anyone with the link can replace the FFU. Project management and
-  access control are the README's next steps.
+- **One shared project, no authentication in the backend**: the live site sits behind Cloudflare Access, but
+  Convex functions don't check who calls them, and anyone who can reach the site can replace the FFU. Project
+  management and access control are the README's next steps.
 - **Evals are small** (10 cases, regex facts); more cases and an LLM judge for open questions such as
   summaries would make them more telling.
 

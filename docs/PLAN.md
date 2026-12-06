@@ -97,6 +97,7 @@ What the evals found and fixed:
       suggested first questions, progress bar, restyled panels, sources and viewer header
 - [x] Conversation history per browser (`localStorage`, scoped to the project, cleared by a new one);
       the open conversation survives a reload
-- [x] Uploads in production stay open for simplicity (access control is listed under what's next in the README)
+- [x] Production: the frontend sits behind Cloudflare Access (@brickanta.com addresses); uploads stay open
+      to anyone signed in, and the Convex backend has no authentication yet (see the README's next steps)
 - [x] Merge to main (history flattened into one commit per phase or topic)
 - [ ] Push the private repo, invite reviewers

@@ -3,7 +3,8 @@
 Ask grounded questions about a Swedish tender package (förfrågningsunderlag) and get answers that cite
 the exact page, one click away from the PDF.
 
-**Live:** https://brick.lindwall.dev/ · backend on Convex (EU), frontend on Cloudflare.
+**Live:** https://brick.lindwall.dev/ (behind Cloudflare Access: sign in with a @brickanta.com email address) ·
+backend on Convex (EU), frontend on Cloudflare.
 
 ## What I built, why, and what's next
 
@@ -58,7 +59,10 @@ The code is built for fast, safe change, by people and by AI agents:
   adding or removing files over time instead of replacing everything. A changed file set can invalidate
   earlier answers, so the app should re-check conclusions drawn under the old documents and flag the
   important changes to the user (a new KFU that moves a deadline, a revised quantity).
-- **Access control**: today anyone with the link can start a new project.
+- **Access control**: the live frontend sits behind Cloudflare Access, but the Convex backend has no
+  authentication of its own: its public URL is in the browser bundle, so anyone who finds it can call its
+  functions directly, including starting a new project. Next is signing in through the app itself and
+  checking the user in every Convex function.
 - **OCR** for scanned pages (pages without a text layer are stored empty today).
 
 ## Getting started

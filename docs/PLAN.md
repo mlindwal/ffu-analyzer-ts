@@ -100,4 +100,4 @@ What the evals found and fixed:
 - [x] Production: the frontend sits behind Cloudflare Access (@brickanta.com addresses); uploads stay open
       to anyone signed in, and the Convex backend has no authentication yet (see the README's next steps)
 - [x] Merge to main (history flattened into one commit per phase or topic)
-- [ ] Push the private repo, invite reviewers
+- [x] Push the private repo, invite reviewers

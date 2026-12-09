@@ -87,4 +87,15 @@ describe('App', () => {
       assert.isNull(s.model.sidebarOpen)
     }),
   )
+
+  it.effect('opens the Quantities tab at a discipline, scrolling again when the same one is asked for twice', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(App, {})
+      assert.strictEqual(s.model.tab, 'overview')
+      s.send(AppMessage.OpenedQuantities({ key: '10.1-P' }))
+      assert.deepStrictEqual([s.model.tab, s.model.focus], ['quantities', { key: '10.1-P', seq: 1 }])
+      s.send(AppMessage.SelectedTab({ tab: 'overview' })).send(AppMessage.OpenedQuantities({ key: '10.1-P' }))
+      assert.deepStrictEqual([s.model.tab, s.model.focus], ['quantities', { key: '10.1-P', seq: 2 }])
+    }),
+  )
 })

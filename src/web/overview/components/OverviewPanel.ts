@@ -11,7 +11,7 @@ import { describeFailure } from '../../kit/describeFailure.ts'
 import { LiveOverview } from '../../queries/LiveOverview.ts'
 import { OverviewEvent, OverviewMessage } from './OverviewMessage.ts'
 import { projectView, timelineView } from './OverviewView.ts'
-import { quantitiesView } from './QuantitiesView.ts'
+import { quantitiesSummary } from './QuantitiesSummary.ts'
 
 export class GenerateOverview extends Command.Service<GenerateOverview>()(
   'ffu-analyzer-ts/web/overview/components/GenerateOverview',
@@ -59,7 +59,7 @@ const doneBody = (h: H, view: OverviewView, section: OverviewSection) => {
     case 'timeline':
       return view.timeline.facts && timelineView(h, view.timeline.facts.milestones)
     case 'quantities':
-      return view.quantities.facts && quantitiesView(h, view.quantities.facts)
+      return view.quantities.facts && quantitiesSummary(h, view.quantities.facts)
   }
 }
 
@@ -140,6 +140,7 @@ export const OverviewPanelNoDeps = Html.component({
   init: () => ({ requesting: false, error: null }),
   update: {
     ClickedSource: ($, { source }) => $.emit(OverviewEvent.OpenedSource({ source })),
+    ClickedQuantities: ($, { key }) => $.emit(OverviewEvent.OpenedQuantities({ key })),
     ClickedGenerate: ($, { sections }) =>
       $.evolve({ requesting: true, error: null }).run(GenerateOverview.make({ sections })),
     SucceededGenerate: ($) => $.evolve({ requesting: false }),

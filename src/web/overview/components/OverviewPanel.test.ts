@@ -131,18 +131,18 @@ describe('OverviewPanel', () => {
     }),
   )
 
-  it.effect("shows materials with totals added up from their items, under the document, and opens an item's page", () =>
+  it.effect('summarises quantities as discipline links that open the Quantities tab', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(OverviewPanelNoDeps, {})
       s.loaded('overview', generated)
-        .expect(Locator.className('document-name'))
-        .toHaveText('10.1 · Mark och VA')
-        .expect(Locator.className('material-total'))
-        .toHaveText('730 m')
-        .expect(Locator.text('Other items (1)'))
-        .toExist()
-        .click(Locator.inside(Locator.className('other-items'), HtmlLocator.role('button', { name: /at page 95/ })))
-        .emitted(OverviewEvent.OpenedSource({ source: { documentId: 'doc-101', filename: MARK, page: 95 } }))
+        .expect(Locator.className('material'))
+        .toHaveCount(0)
+        .expect(Locator.className('discipline-link'))
+        .toHaveText(/Pipes and utilities.*1 material · 3 items/)
+        .click(HtmlLocator.role('button', { name: 'Pipes and utilities' }))
+        .emitted(OverviewEvent.OpenedQuantities({ key: '10.1-P' }))
+        .click(HtmlLocator.role('button', { name: 'Open quantities →' }))
+        .emitted(OverviewEvent.OpenedQuantities({ key: null }))
     }),
   )
 

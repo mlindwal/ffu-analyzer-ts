@@ -8,9 +8,11 @@ import { DocumentList } from './documents/components/DocumentList.ts'
 import { IngestStatus } from './ingest/components/IngestStatus.ts'
 import { NewProject } from './ingest/components/NewProject.ts'
 import { OverviewPanel } from './overview/components/OverviewPanel.ts'
+import { QuantitiesPanel } from './quantities/components/QuantitiesPanel.ts'
+import { DisciplineFocus } from './quantities/ScrollToDiscipline.ts'
 import { PdfViewer } from './viewer/components/PdfViewer.ts'
 
-export const MainTab = Schema.Literals(['overview', 'conversation'])
+export const MainTab = Schema.Literals(['overview', 'quantities', 'conversation'])
 export type MainTab = typeof MainTab.Type
 
 export const AppMessage = UiSchema.TaggedEnum({
@@ -21,10 +23,15 @@ export const AppMessage = UiSchema.TaggedEnum({
   ToggledSidebar: {},
   ClosedSidebar: {},
   SelectedTab: { tab: MainTab },
+  OpenedQuantities: { key: Schema.NullOr(Schema.String) },
 })
 
 const MainTabs = makeTabs({ value: MainTab })
-const TAB_LABEL: Record<MainTab, string> = { overview: 'Overview', conversation: 'Conversation' }
+const TAB_LABEL: Record<MainTab, string> = {
+  overview: 'Overview',
+  quantities: 'Quantities',
+  conversation: 'Conversation',
+}
 const tabs = MainTab.literals.map((value) => ({ value, keepMounted: true }))
 
 const VIEWER_MOTION = '400 millis'
@@ -54,7 +61,7 @@ const sidebarClass = (sidebarOpen: boolean | null) => {
   return sidebarOpen ? 'sidebar-open' : 'sidebar-closed'
 }
 
-const mainTabs = (h: Html.H<typeof AppMessage.Type>, tab: MainTab) =>
+const mainTabs = (h: Html.H<typeof AppMessage.Type>, tab: MainTab, focus: DisciplineFocus) =>
   MainTabs(h, {
     props: { value: tab, tabs },
     onEmit: { Selected: ({ value }) => AppMessage.SelectedTab({ tab: value }) },
@@ -69,6 +76,15 @@ const mainTabs = (h: Html.H<typeof AppMessage.Type>, tab: MainTab) =>
           ),
         parts.panel({ element: h.div.key('overview').class('tab-panel'), value: 'overview' })?.children(
           OverviewPanel(h, {
+            onEmit: {
+              OpenedSource: ({ source }) => AppMessage.OpenedSource({ source }),
+              OpenedQuantities: ({ key }) => AppMessage.OpenedQuantities({ key }),
+            },
+          }),
+        ),
+        parts.panel({ element: h.div.key('quantities').class('tab-panel'), value: 'quantities' })?.children(
+          QuantitiesPanel(h, {
+            props: { focus },
             onEmit: { OpenedSource: ({ source }) => AppMessage.OpenedSource({ source }) },
           }),
         ),
@@ -88,10 +104,18 @@ export const App = Html.component({
     narrow: Schema.Boolean,
     sidebarOpen: Schema.NullOr(Schema.Boolean),
     tab: MainTab,
+    focus: DisciplineFocus,
   }),
   message: AppMessage,
 }).make({
-  init: () => ({ viewing: null, closing: false, narrow: false, sidebarOpen: null, tab: 'overview' as const }),
+  init: () => ({
+    viewing: null,
+    closing: false,
+    narrow: false,
+    sidebarOpen: null,
+    tab: 'overview' as const,
+    focus: { key: null, seq: 0 },
+  }),
   update: {
     OpenedSource: ($, { source }) =>
       $.evolve({
@@ -105,6 +129,7 @@ export const App = Html.component({
     ToggledSidebar: ($) => $.evolve({ sidebarOpen: (open) => !(open ?? !$.model.narrow) }),
     ClosedSidebar: ($) => $.evolve({ sidebarOpen: false }),
     SelectedTab: ($, { tab }) => $.evolve({ tab }),
+    OpenedQuantities: ($, { key }) => $.evolve({ tab: 'quantities', focus: ({ seq }) => ({ key, seq: seq + 1 }) }),
   },
   subscriptions: ({ model }) => [
     HtmlSubscription.onMediaQuery(NARROW_VIEWPORT, (narrow) => AppMessage.ChangedViewport({ narrow })),
@@ -164,7 +189,9 @@ export const App = Html.component({
         model.narrow &&
           model.sidebarOpen === true &&
           h.div.class('backdrop').attr('aria-hidden', 'true').on('click', AppMessage.ClosedSidebar()),
-        h.main.prop('inert', model.narrow && model.viewing !== null && !model.closing).children(mainTabs(h, model.tab)),
+        h.main
+          .prop('inert', model.narrow && model.viewing !== null && !model.closing)
+          .children(mainTabs(h, model.tab, model.focus)),
         h.div.class('viewer-slot').children(
           model.viewing !== null &&
             PdfViewer(h, {

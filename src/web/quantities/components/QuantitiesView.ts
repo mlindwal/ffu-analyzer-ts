@@ -1,4 +1,5 @@
 import type { Html } from 'effect/ui/html'
+import type { PageRef } from '#domain/Citations'
 import { parseFilename } from '#domain/FfuDocument'
 import {
   type Discipline,
@@ -9,10 +10,9 @@ import {
   ungroupedItems,
 } from '#domain/Quantities'
 import type { QuantityUnit } from '#domain/QuantityItems'
-import type { OverviewMessage } from './OverviewMessage.ts'
-import { pageChip, shortName } from './OverviewView.ts'
+import { pageChip, shortName } from '../../kit/pageChip.ts'
 
-type H = Html.H<OverviewMessage>
+type Open<M> = (ref: PageRef) => M
 
 const UNIT_LABEL: Record<QuantityUnit, string> = {
   m: 'm',
@@ -30,7 +30,12 @@ const NUMBER = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 })
 
 export const formatQuantity = (quantity: number, unit: QuantityUnit) => `${NUMBER.format(quantity)} ${UNIT_LABEL[unit]}`
 
-const itemRow = (h: H, item: QuantityItem) =>
+export const documentLabel = (filename: string) =>
+  `${shortName(filename)} · ${listTitle(parseFilename(filename).title)}`
+
+export const DISCIPLINE_ATTRIBUTE = 'data-discipline'
+
+const itemRow = <M>(h: Html.H<M>, item: QuantityItem, open: Open<M>) =>
   h.li
     .key(`${item.id}`)
     .class('quantity-item')
@@ -42,15 +47,25 @@ const itemRow = (h: H, item: QuantityItem) =>
         h,
         { documentId: item.documentId, filename: item.filename, page: item.page },
         `${item.filename}, page ${item.page}: ${item.code} ${item.heading}`,
+        open,
       ),
     )
 
-const itemList = (h: H, summary: string, items: ReadonlyArray<QuantityItem>, kind: 'material-items' | 'other-items') =>
+const itemList = <M>(
+  h: Html.H<M>,
+  summary: string,
+  items: ReadonlyArray<QuantityItem>,
+  kind: 'material-items' | 'other-items',
+  open: Open<M>,
+) =>
   h.details
     .class('items', kind)
-    .children(h.summary.children(summary), h.ol.class('quantity-items').children(...items.map((i) => itemRow(h, i))))
+    .children(
+      h.summary.children(summary),
+      h.ol.class('quantity-items').children(...items.map((item) => itemRow(h, item, open))),
+    )
 
-const materialRow = (h: H, material: Material, items: ReadonlyArray<QuantityItem>) =>
+const materialRow = <M>(h: Html.H<M>, material: Material, items: ReadonlyArray<QuantityItem>, open: Open<M>) =>
   h.li
     .key(material.name)
     .class('material')
@@ -64,17 +79,21 @@ const materialRow = (h: H, material: Material, items: ReadonlyArray<QuantityItem
             .children(material.totals.map((t) => formatQuantity(t.quantity, t.unit)).join(' + ')),
         ),
       h.span.class('material-description').children(material.description),
-      itemList(h, `${items.length} ${items.length === 1 ? 'item' : 'items'}`, items, 'material-items'),
+      itemList(h, `${items.length} ${items.length === 1 ? 'item' : 'items'}`, items, 'material-items', open),
     )
 
-const disciplineCard = (h: H, discipline: Discipline) => {
+const othersSummary = (discipline: Discipline, count: number) =>
+  discipline.materials.length === 0 ? `${count} items, none of them material` : `Other items (${count})`
+
+const disciplineCard = <M>(h: Html.H<M>, discipline: Discipline, open: Open<M>) => {
   const byId = new Map(discipline.items.map((item) => [item.id, item]))
   const others = ungroupedItems(discipline)
   return h.section
     .key(discipline.key)
     .class('discipline')
+    .attr(DISCIPLINE_ATTRIBUTE, discipline.key)
     .children(
-      h.h4.children(discipline.name),
+      h.h3.children(discipline.name),
       h.p.class('discipline-heading').children(discipline.heading),
       discipline.materials.length > 0 &&
         h.ol.class('materials').children(
@@ -83,29 +102,22 @@ const disciplineCard = (h: H, discipline: Discipline) => {
               h,
               material,
               material.itemIds.flatMap((id) => byId.get(id) ?? []),
+              open,
             ),
           ),
         ),
-      others.length > 0 &&
-        itemList(
-          h,
-          discipline.materials.length === 0
-            ? `${others.length} items, none of them material`
-            : `Other items (${others.length})`,
-          others,
-          'other-items',
-        ),
+      others.length > 0 && itemList(h, othersSummary(discipline, others.length), others, 'other-items', open),
     )
 }
 
-const byDocument = (disciplines: ReadonlyArray<Discipline>) => {
+export const byDocument = (disciplines: ReadonlyArray<Discipline>): Array<readonly [string, Array<Discipline>]> => {
   const groups = new Map<string, Array<Discipline>>()
   for (const discipline of disciplines)
     groups.set(discipline.filename, [...(groups.get(discipline.filename) ?? []), discipline])
   return [...groups]
 }
 
-export const quantitiesView = (h: H, facts: QuantityFacts) =>
+export const quantitiesView = <M>(h: Html.H<M>, facts: QuantityFacts, open: Open<M>) =>
   facts.disciplines.length === 0
     ? h.p.class('status').children('No quantity lists (mängdbeskrivningar) with items were found.')
     : h.div.class('quantity-documents').children(
@@ -114,11 +126,8 @@ export const quantitiesView = (h: H, facts: QuantityFacts) =>
             .key(filename)
             .class('quantity-document')
             .children(
-              h.h4
-                .class('document-name')
-                .attr('title', filename)
-                .children(`${shortName(filename)} · ${listTitle(parseFilename(filename).title)}`),
-              h.div.class('disciplines').children(...disciplines.map((d) => disciplineCard(h, d))),
+              h.h2.class('document-name').attr('title', filename).children(documentLabel(filename)),
+              h.div.class('disciplines').children(...disciplines.map((d) => disciplineCard(h, d, open))),
             ),
         ),
       )

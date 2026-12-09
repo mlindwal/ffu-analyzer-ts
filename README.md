@@ -24,7 +24,8 @@ backend on Convex (EU), frontend on Cloudflare.
 - **Quantities and materials by discipline.** The quantity lists are parsed line by line without a model
   (every item with its AMA code, quantity and page) and split by the AMA chapters the documents print. The
   model only groups item ids into materials ("Concrete sewer pipes D150–D800", "Granite kerbs"); the totals
-  are added up by code, so no quantity comes from the model, and each opens its items and their pages.
+  are added up by code, so no quantity comes from the model, and each opens its items and their pages. They
+  have their own Quantities tab; the overview lists the disciplines and links into it.
 - **Retrieval that suits tender documents.** Text is extracted per page and chunked within pages. Search
   fuses embedding similarity with full-text search (reciprocal rank fusion), so both paraphrases and exact
   terms (AMA codes, "sysselsättningskrav") are found. Reading is bounded (≤ 6 pages per call), so large

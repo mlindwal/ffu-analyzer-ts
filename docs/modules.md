@@ -503,21 +503,39 @@ The layout and the state shared between panels: which page the viewer shows and 
   of sidebar and viewer is on top.
 - Whatever is out of view or covered is `inert`, so it also leaves the tab order.
 
-- `MainTabs`: Overview (the default) and Conversation over the main area, both kept mounted, so a conversation keeps its state
-  while the overview is shown.
+- `MainTabs`: Overview (the default), Quantities and Conversation over the main area, all kept mounted, so a
+  conversation keeps its state while another tab is shown.
+- `OpenedQuantities` switches to Quantities and sets `focus`, the discipline to scroll to; its `seq` grows on every
+  request, so asking for the same discipline again scrolls again.
 
 ### `src/web/overview/components/OverviewPanel.ts`
 
 The overview tab: one card per section with its status, a regenerate button, and the facts. A project without an
 overview gets one Generate button. `GenerateOverview` calls `overview:generate`. Source chips emit `OpenedSource`,
-which `src/web/App.ts` maps to the viewer.
+which `src/web/App.ts` maps to the viewer. The quantities card is only a summary (`quantitiesSummary` in
+`QuantitiesSummary.ts`): each discipline with its counts, linking to the Quantities tab (`OpenedQuantities`).
 
 ### `src/web/overview/components/OverviewView.ts`
 
 `projectView` and `timelineView` render verified facts. `sourceChip` shows the document's code and page and puts
 the quote in its tooltip.
 
-### `src/web/overview/components/QuantitiesView.ts`
+### `src/web/kit/pageChip.ts`
+
+`pageChip`: a chip with the document's short name (`shortName`) and page that sends the caller's message for that
+page; overview sources and quantity items share it.
+
+### `src/web/quantities/components/QuantitiesPanel.ts`
+
+The Quantities tab ([ADR 0017](adr/0017-quantities-parsed-grouped-by-the-model-counted-by-code.md)): the
+quantities section in full, with its status and `RegenerateQuantities`, which regenerates only that section.
+
+### `src/web/quantities/ScrollToDiscipline.ts`
+
+`ScrollToDiscipline` scrolls the panel to the discipline in `DisciplineFocus` when mounted and whenever the focus
+changes. It waits a tick so the tab's content is laid out first.
+
+### `src/web/quantities/components/QuantitiesView.ts`
 
 Disciplines under their document, each with its materials (`formatQuantity` in Swedish number format, with English
 unit labels) and, in a `details`, the items behind a material, each with its page. Items in no material are listed
@@ -566,7 +584,8 @@ project and status, document list, chat, answers, PDF viewer.
 - Long filenames and URLs wrap instead of widening the chat; turns keep their full height and the list scrolls.
 - The overview lays out by its own width (container `overview`), not the viewport's: its two sections sit side by
   side from 920px, the timeline the narrower, so opening a document returns it to one column; below 440px labels and dates stack above their
-  values. The quantities span both columns, with discipline cards in balanced CSS columns.
+  values. The quantities summary spans both columns. The Quantities tab has its own container (`quantities`):
+  discipline cards in balanced CSS columns from 920px.
 
 ## Evals and scripts
 

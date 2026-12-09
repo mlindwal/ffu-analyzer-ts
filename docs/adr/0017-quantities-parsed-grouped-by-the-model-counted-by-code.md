@@ -25,7 +25,9 @@ lines and miscount, and a quote cannot verify a sum.
   (`MaterialGrouping`). `applyGrouping` ignores unknown ids and ids already used, and adds up each material's items
   per unit (`totalsOf`). No quantity on the page comes from the model.
 - Every item keeps its page, so every material opens its items and every item opens its page.
-- It is a third overview section (`quantities`) with the same storage, status and regeneration.
+- It is a third overview section (`quantities`) with the same storage, status and regeneration. It is shown in
+  its own Quantities tab: some 75 materials and 290 items would bury the project and timeline, and the tab has room
+  for filters and a revision diff later. The overview keeps a summary of disciplines that links into it.
 
 ## Consequences
 

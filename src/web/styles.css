@@ -1398,15 +1398,8 @@ button.fact-source:hover {
     margin-top: 24px;
   }
 
-  .overview-quantities .disciplines {
-    display: block;
-    columns: 2;
-    column-gap: 16px;
-  }
-
-  .disciplines > .discipline {
-    margin-bottom: 16px;
-    break-inside: avoid;
+  .summary-documents {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1434,8 +1427,95 @@ button.fact-source:hover {
   gap: 12px;
 }
 
+.quantities {
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+  container: quantities / inline-size;
+}
+
+.quantities-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quantities-header h1 {
+  font-size: 18px;
+  font-weight: 650;
+}
+
 .document-name {
-  color: var(--text-secondary);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+@container quantities (min-width: 920px) {
+  .quantities .disciplines {
+    display: block;
+    columns: 2;
+    column-gap: 16px;
+  }
+
+  .disciplines > .discipline {
+    margin-bottom: 16px;
+    break-inside: avoid;
+  }
+}
+
+.quantities-summary {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+.summary-documents {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+}
+
+.discipline-links {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.discipline-link {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+button.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 550;
+  text-align: left;
+}
+
+button.link:hover {
+  background: none;
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+
+.discipline-counts {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .disciplines {
@@ -1453,7 +1533,7 @@ button.fact-source:hover {
   background: var(--surface-muted);
 }
 
-.overview-section .discipline h4 {
+.discipline h3 {
   margin: 0;
   color: var(--text);
   font-size: 15px;
@@ -1538,7 +1618,7 @@ details.items > summary {
   white-space: nowrap;
 }
 
-@container overview (max-width: 440px) {
+@container quantities (max-width: 440px) {
   .quantity-item {
     grid-template-columns: minmax(0, 1fr) auto;
   }

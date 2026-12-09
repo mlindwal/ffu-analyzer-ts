@@ -9,7 +9,7 @@ import { api } from '../../../../convex/_generated/api.js'
 import { Convex } from '../../backend/Convex.ts'
 import { describeFailure } from '../../kit/describeFailure.ts'
 import { LiveOverview } from '../../queries/LiveOverview.ts'
-import { DisciplineFocus, ScrollToDiscipline } from '../ScrollToDiscipline.ts'
+import { AnchorFocus, ScrollToAnchor } from '../ScrollToAnchor.ts'
 import { quantitiesView } from './QuantitiesView.ts'
 
 export const QuantitiesMessage = UiSchema.TaggedEnum({
@@ -84,7 +84,7 @@ const header = (h: H, view: OverviewView | null, requesting: boolean) =>
 
 export const QuantitiesPanelNoDeps = Html.component({
   name: 'QuantitiesPanel',
-  props: Schema.Struct({ focus: DisciplineFocus }),
+  props: Schema.Struct({ focus: AnchorFocus }),
   model: Schema.Struct({ requesting: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
   message: QuantitiesMessage,
   events: QuantitiesEvent,
@@ -101,7 +101,7 @@ export const QuantitiesPanelNoDeps = Html.component({
     const view = AsyncResult.isSuccess(h.queries.overview) ? h.queries.overview.value : null
     return h.div
       .class('panel', 'quantities')
-      .onMount(ScrollToDiscipline(h.props.focus))
+      .onMount(ScrollToAnchor(h.props.focus))
       .children(
         header(h, view, model.requesting),
         model.error !== null && h.p.class('error').attr('role', 'alert').children(model.error),

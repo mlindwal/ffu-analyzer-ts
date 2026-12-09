@@ -1,5 +1,6 @@
 import { Cause, Context, Effect, Exit, Layer, Option, Schema } from 'effect'
 import { pageKey } from '#domain/Citations'
+import type { DocumentSummary } from '#domain/Document'
 import { type OverviewSection, sectionSources } from '#domain/DocumentRoles'
 import { type AppError, describeAppError } from '#domain/Errors'
 import { type PageText, ProjectFacts, TimelineFacts, verifyProject, verifyTimeline } from '#domain/Overview'
@@ -15,6 +16,33 @@ const encodeQuantities = Schema.encodeSync(Schema.fromJsonString(QuantityFacts))
 
 const PAGE_READ_CONCURRENCY = 4
 
+const readSectionSources = Effect.fn('Overview.readSources')(function* (
+  store: DocumentStore['Service'],
+  section: OverviewSection,
+) {
+  const sources = sectionSources(section, yield* store.list)
+  const read = (document: DocumentSummary, first: number, last: number) =>
+    store
+      .readPages({ documentId: document.id, first, last })
+      .pipe(
+        Effect.map(({ pages }) =>
+          pages.map((page) => ({ documentId: document.id, filename: document.filename, ...page })),
+        ),
+      )
+  return yield* Effect.forEach(
+    sources,
+    ({ document, first, last, previous }) =>
+      Effect.all({
+        pages: read(document, first, last),
+        previous:
+          previous === null
+            ? Effect.succeed(null)
+            : read(previous, 1, previous.pageCount).pipe(Effect.map((pages) => ({ document: previous, pages }))),
+      }).pipe(Effect.map(({ pages, previous: earlier }): SourceRead => ({ document, pages, previous: earlier }))),
+    { concurrency: PAGE_READ_CONCURRENCY },
+  )
+})
+
 export class Overview extends Context.Service<
   Overview,
   {
@@ -29,22 +57,7 @@ export class Overview extends Context.Service<
         const extractor = yield* OverviewExtractor
         const sections = yield* OverviewSections
 
-        const readSources = Effect.fn('Overview.readSources')(function* (section: OverviewSection) {
-          const sources = sectionSources(section, yield* store.list)
-          return yield* Effect.forEach(
-            sources,
-            ({ document, first, last }) =>
-              store.readPages({ documentId: document.id, first, last }).pipe(
-                Effect.map(
-                  ({ pages }): SourceRead => ({
-                    document,
-                    pages: pages.map((page) => ({ documentId: document.id, filename: document.filename, ...page })),
-                  }),
-                ),
-              ),
-            { concurrency: PAGE_READ_CONCURRENCY },
-          )
-        })
+        const readSources = (section: OverviewSection) => readSectionSources(store, section)
 
         const produce = Effect.fn('Overview.produce')(function* (section: OverviewSection) {
           const sources = yield* readSources(section)

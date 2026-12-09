@@ -26,6 +26,9 @@ backend on Convex (EU), frontend on Cloudflare.
   model only groups item ids into materials ("Concrete sewer pipes D150–D800", "Granite kerbs"); the totals
   are added up by code, so no quantity comes from the model, and each opens its items and their pages. They
   have their own Quantities tab; the overview lists the disciplines and links into it.
+- **What a revision changed in the quantities.** The previous revision is parsed too, and items are compared
+  by AMA code, text and unit: 20 quantities changed in 10.1 rev. A, each with both pages. The document's own
+  revision marks are checked: one change it did not mark, and one line whose unit went missing, are flagged.
 - **Retrieval that suits tender documents.** Text is extracted per page and chunked within pages. Search
   fuses embedding similarity with full-text search (reciprocal rank fusion), so both paraphrases and exact
   terms (AMA codes, "sysselsättningskrav") are found. Reading is bounded (≤ 6 pages per call), so large
@@ -67,8 +70,8 @@ The code is built for fast, safe change, by people and by AI agents:
   the median ~10 s).
 - **More evals and an LLM judge** for open questions such as summaries and comparisons, and running evals
   in CI against a staging deployment.
-- **More overview**: what each revision and change memo changed in the quantity lists (a diff of parsed
-  items), penalties (viten) and qualification requirements.
+- **More overview**: what revisions changed in the prose (requirements added or struck), penalties (viten) and
+  qualification requirements.
 - **Proper project management**: several projects side by side, sharing a project with colleagues, and
   adding or removing files over time instead of replacing everything. A changed file set can invalidate
   earlier answers, so the app should re-check conclusions drawn under the old documents and flag the

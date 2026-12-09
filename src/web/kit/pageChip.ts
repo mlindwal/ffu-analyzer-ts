@@ -8,11 +8,17 @@ export const shortName = (filename: string) => {
   return ref.code ?? ref.title
 }
 
-export const pageChip = <M>(h: Html.H<M>, ref: PageRef, tooltip: string, open: (ref: PageRef) => M) =>
+export const pageChip = <M>(
+  h: Html.H<M>,
+  ref: PageRef,
+  tooltip: string,
+  open: (ref: PageRef) => M,
+  label = `${shortName(ref.filename)} · p. ${ref.page}`,
+) =>
   h.button
     .attr('type', 'button')
     .class('fact-source')
     .attr('title', tooltip)
     .attr('aria-label', `Open ${ref.filename} at page ${ref.page}`)
     .on('click', open(ref))
-    .children(`${shortName(ref.filename)} · p. ${ref.page}`)
+    .children(label)

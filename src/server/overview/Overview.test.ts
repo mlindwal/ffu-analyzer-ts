@@ -19,7 +19,14 @@ const documents = [
   {
     filename: '10.1 - Ej prissatt mängdbeskrivning Mark och VA.pdf',
     pages: [
-      'P APPARATER, LEDNINGAR M M I RÖRSYSTEM\nPBB.421 Ledning av betongrör\nD150BTG m 680',
+      '2025-02-13\nP APPARATER, LEDNINGAR M M I RÖRSYSTEM\nPBB.421 Ledning av betongrör\nD150BTG m 600',
+      'D225BTG m 50\nTRUMÖGA 150BTG st 28',
+    ],
+  },
+  {
+    filename: '10.1 - Ej prissatt mängdbeskrivning Mark och VA rev. 2025-05-13.pdf',
+    pages: [
+      '2025-02-13 A\nP APPARATER, LEDNINGAR M M I RÖRSYSTEM\nPBB.421 Ledning av betongrör\nA D150BTG m 680',
       'D225BTG m 50\nTRUMÖGA 150BTG st 28',
     ],
   },
@@ -175,6 +182,29 @@ describe('Overview', () => {
       assert.deepStrictEqual(
         discipline?.materials.map((m) => [m.name, m.totals]),
         [['Concrete pipes', [{ unit: 'm', quantity: 730 }]]],
+      )
+      const [changes] = decodeQuantities(outcome.content).revisions
+      assert.deepStrictEqual(
+        [changes?.previous.filename, changes?.revision, changes?.codes.map((code) => [code.code, code.items])],
+        [
+          '10.1 - Ej prissatt mängdbeskrivning Mark och VA.pdf',
+          'A',
+          [
+            [
+              'PBB.421',
+              [
+                {
+                  text: 'D150BTG',
+                  unit: 'm',
+                  before: { quantity: 600, page: 1 },
+                  after: { quantity: 680, page: 1 },
+                  marked: true,
+                  unitAssumed: false,
+                },
+              ],
+            ],
+          ],
+        ],
       )
     }).pipe(
       Effect.provide(

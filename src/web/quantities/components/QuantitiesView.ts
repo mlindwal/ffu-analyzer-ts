@@ -9,32 +9,16 @@ import {
   type QuantityItem,
   ungroupedItems,
 } from '#domain/Quantities'
-import type { QuantityUnit } from '#domain/QuantityItems'
 import { pageChip, shortName } from '../../kit/pageChip.ts'
 import { balanceColumns, type Placed } from '../balanceColumns.ts'
+import { formatQuantity } from '../formatQuantity.ts'
+import { ANCHOR_ATTRIBUTE } from '../ScrollToAnchor.ts'
+import { revisionChangesView } from './RevisionChangesView.ts'
 
 type Open<M> = (ref: PageRef) => M
 
-const UNIT_LABEL: Record<QuantityUnit, string> = {
-  m: 'm',
-  m2: 'm²',
-  m3: 'm³',
-  st: 'pcs',
-  ton: 't',
-  kg: 'kg',
-  tim: 'h',
-  km: 'km',
-  ha: 'ha',
-}
-
-const NUMBER = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 })
-
-export const formatQuantity = (quantity: number, unit: QuantityUnit) => `${NUMBER.format(quantity)} ${UNIT_LABEL[unit]}`
-
 export const documentLabel = (filename: string) =>
   `${shortName(filename)} · ${listTitle(parseFilename(filename).title)}`
-
-export const DISCIPLINE_ATTRIBUTE = 'data-discipline'
 
 const itemRow = <M>(h: Html.H<M>, item: QuantityItem, open: Open<M>) =>
   h.li
@@ -92,7 +76,7 @@ const disciplineCard = <M>(h: Html.H<M>, { value: discipline, index }: Placed<Di
   return h.section
     .key(discipline.key)
     .class('discipline')
-    .attr(DISCIPLINE_ATTRIBUTE, discipline.key)
+    .attr(ANCHOR_ATTRIBUTE, discipline.key)
     .style({ order: `${index}` })
     .children(
       h.h3.children(discipline.name),
@@ -146,6 +130,9 @@ export const quantitiesView = <M>(h: Html.H<M>, facts: QuantityFacts, open: Open
             .class('quantity-document')
             .children(
               h.h2.class('document-name').attr('title', filename).children(documentLabel(filename)),
+              ...facts.revisions
+                .filter((changes) => changes.current.filename === filename)
+                .map((changes) => revisionChangesView(h, changes, open)),
               disciplineColumns(h, disciplines, open),
             ),
         ),

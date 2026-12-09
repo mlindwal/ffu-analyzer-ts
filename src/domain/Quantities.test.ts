@@ -17,6 +17,9 @@ const markOchVa: QuantityDocument = {
   code: '10.1',
   title: 'Ej prissatt mängdbeskrivning Mark och VA',
   parsed: {
+    revision: null,
+    markedCodes: [],
+    unitless: [],
     disciplines: [{ letter: 'P', heading: 'APPARATER, LEDNINGAR M M I RÖRSYSTEM', page: 94 }],
     items: [
       item('PBB.421', 'D150BTG', 680, 'm', 95),
@@ -32,7 +35,13 @@ const belysning: QuantityDocument = {
   filename: '10.2 - Ej prissatt mängdbeskrivning Belysning.pdf',
   code: '10.2',
   title: 'Ej prissatt mängdbeskrivning Belysning',
-  parsed: { disciplines: [], items: [item('SBC.21', '"S6" typ Cetong 127/1300', 63, 'st', 7)] },
+  parsed: {
+    revision: null,
+    markedCodes: [],
+    unitless: [],
+    disciplines: [],
+    items: [item('SBC.21', '"S6" typ Cetong 127/1300', 63, 'st', 7)],
+  },
 }
 
 const [pipes, documentation, lighting] = groupDisciplines([markOchVa, belysning])
@@ -87,6 +96,9 @@ describe('totalsOf', () => {
       {
         ...belysning,
         parsed: {
+          revision: null,
+          markedCodes: [],
+          unitless: [],
           disciplines: [],
           items: [item('A.1', 'a', 0.1, 'ton'), item('A.1', 'b', 0.2, 'ton'), item('A.1', 'c', 2, 'm2')],
         },

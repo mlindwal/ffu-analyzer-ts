@@ -1,4 +1,5 @@
-import { Schema } from 'effect'
+import { Effect, Schema } from 'effect'
+import { RevisionChanges } from './QuantityChanges.ts'
 import { type ParsedQuantities, QuantityUnit } from './QuantityItems.ts'
 
 export const QuantityItem = Schema.Struct({
@@ -35,7 +36,10 @@ export const Discipline = Schema.Struct({
 })
 export type Discipline = typeof Discipline.Type
 
-export const QuantityFacts = Schema.Struct({ disciplines: Schema.Array(Discipline) })
+export const QuantityFacts = Schema.Struct({
+  disciplines: Schema.Array(Discipline),
+  revisions: Schema.Array(RevisionChanges).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+})
 export type QuantityFacts = typeof QuantityFacts.Type
 
 export const MaterialGrouping = Schema.Struct({

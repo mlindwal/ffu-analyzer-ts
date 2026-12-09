@@ -185,6 +185,9 @@ anchors for the terms below:
 - **Revidering, rev.** (_revision_): a reissued document, identified by a revision date
   (`… rev. 2025-05-13.pdf`). The newest revision supersedes older ones; old revisions often remain in
   the package for traceability.
+- **BET.** (_beteckning, revision letter_): the letter of a revision in a document's header (`A` for the first
+  revision). Changed lines carry the same letter in the margin, and changed figures are often highlighted;
+  removed text is struck through.
 - **Ändrings-PM** (_change memo_): a memo listing what changed in a KFU round, usually pointing at the
   revised documents (`KFU 1 Ändrings PM 2025-05-13.pdf`). "KFU 1", "KFU 2" are numbered rounds.
 - **PM** (_promemoria, memo_): a short technical report, e.g. **PM Geoteknik**.

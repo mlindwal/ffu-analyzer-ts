@@ -9,7 +9,7 @@ import { IngestStatus } from './ingest/components/IngestStatus.ts'
 import { NewProject } from './ingest/components/NewProject.ts'
 import { OverviewPanel } from './overview/components/OverviewPanel.ts'
 import { QuantitiesPanel } from './quantities/components/QuantitiesPanel.ts'
-import { DisciplineFocus } from './quantities/ScrollToDiscipline.ts'
+import { AnchorFocus } from './quantities/ScrollToAnchor.ts'
 import { PdfViewer } from './viewer/components/PdfViewer.ts'
 
 export const MainTab = Schema.Literals(['overview', 'quantities', 'conversation'])
@@ -61,7 +61,7 @@ const sidebarClass = (sidebarOpen: boolean | null) => {
   return sidebarOpen ? 'sidebar-open' : 'sidebar-closed'
 }
 
-const mainTabs = (h: Html.H<typeof AppMessage.Type>, tab: MainTab, focus: DisciplineFocus) =>
+const mainTabs = (h: Html.H<typeof AppMessage.Type>, tab: MainTab, focus: AnchorFocus) =>
   MainTabs(h, {
     props: { value: tab, tabs },
     onEmit: { Selected: ({ value }) => AppMessage.SelectedTab({ tab: value }) },
@@ -104,7 +104,7 @@ export const App = Html.component({
     narrow: Schema.Boolean,
     sidebarOpen: Schema.NullOr(Schema.Boolean),
     tab: MainTab,
-    focus: DisciplineFocus,
+    focus: AnchorFocus,
   }),
   message: AppMessage,
 }).make({

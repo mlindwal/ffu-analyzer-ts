@@ -3,6 +3,7 @@ import { Effect } from 'effect'
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing'
 import { Locator, Story } from 'effect/ui/testing'
 import type { Milestone, OverviewView, Source } from '#domain/Overview'
+import type { RevisionChanges } from '#domain/QuantityChanges'
 import { OverviewEvent, OverviewMessage } from './OverviewMessage.ts'
 import { GenerateOverview, OverviewPanelNoDeps } from './OverviewPanel.ts'
 
@@ -22,6 +23,77 @@ const milestone = (fields: Pick<Milestone, 'kind' | 'label' | 'date' | 'when'>, 
 })
 
 const MARK = '10.1 - Ej prissatt mängdbeskrivning Mark och VA rev. 2025-05-13.pdf'
+
+const OLD_MARK = '10.1 - Ej prissatt mängdbeskrivning Mark och VA.pdf'
+
+const revision: RevisionChanges = {
+  current: { documentId: 'doc-101', filename: MARK, revisedOn: '2025-05-13' },
+  previous: { documentId: 'doc-101-old', filename: OLD_MARK, revisedOn: null },
+  revision: 'A',
+  codes: [
+    {
+      code: 'CEC.3111',
+      heading: 'Kringfyllning för va-ledning',
+      items: [
+        {
+          text: 'Fall A',
+          unit: 'm3',
+          before: { quantity: 21000, page: 52 },
+          after: { quantity: 24900, page: 52 },
+          marked: true,
+          unitAssumed: false,
+        },
+        {
+          text: 'Fall B',
+          unit: 'm3',
+          before: { quantity: 5110, page: 52 },
+          after: { quantity: 1210, page: 52 },
+          marked: true,
+          unitAssumed: false,
+        },
+      ],
+      totals: [{ unit: 'm3', before: 26110, after: 26110 }],
+    },
+    {
+      code: 'CEB.11222',
+      heading: 'Fyllning kategori B med bland- och finkornig jord',
+      items: [
+        {
+          text: 'Fall A',
+          unit: 'm3',
+          before: { quantity: 8224, page: 46 },
+          after: { quantity: 18924, page: 47 },
+          marked: true,
+          unitAssumed: true,
+        },
+        {
+          text: 'Fall A krossat berg',
+          unit: 'm3',
+          before: { quantity: 10700, page: 46 },
+          after: null,
+          marked: true,
+          unitAssumed: false,
+        },
+      ],
+      totals: [{ unit: 'm3', before: 18924, after: 18924 }],
+    },
+    {
+      code: 'DCK.252',
+      heading: 'Erosionsskydd av jord- och krossmaterial i vatten',
+      items: [
+        {
+          text: 'Fall A',
+          unit: 'm3',
+          before: null,
+          after: { quantity: 2000, page: 71 },
+          marked: false,
+          unitAssumed: false,
+        },
+      ],
+      totals: [{ unit: 'm3', before: 0, after: 2000 }],
+    },
+  ],
+}
 const pipeItem = (id: number, text: string, quantity: number) => ({
   id,
   documentId: 'doc-101',
@@ -90,6 +162,7 @@ const generated: OverviewView = {
           ],
         },
       ],
+      revisions: [revision],
     },
   },
 }
@@ -143,6 +216,8 @@ describe('OverviewPanel', () => {
         .emitted(OverviewEvent.OpenedQuantities({ key: '10.1-P' }))
         .click(HtmlLocator.role('button', { name: 'Open quantities →' }))
         .emitted(OverviewEvent.OpenedQuantities({ key: null }))
+        .click(HtmlLocator.role('button', { name: /^Rev\. A \(2025-05-13\) changed 5 quantities in 3 codes/ }))
+        .emitted(OverviewEvent.OpenedQuantities({ key: 'changes-doc-101' }))
     }),
   )
 

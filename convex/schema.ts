@@ -1,6 +1,6 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
-import { citation } from './validators.ts'
+import { citation, overviewSection, overviewStatus } from './validators.ts'
 
 export const EMBEDDING_DIMENSIONS = 1536
 
@@ -54,6 +54,16 @@ export default defineSchema({
     activity: v.union(v.string(), v.null()),
     citations: v.array(citation),
   }).index('by_thread', ['threadId']),
+
+  overviewSections: defineTable({
+    jobId: v.id('ingestJobs'),
+    section: overviewSection,
+    status: overviewStatus,
+    run: v.number(),
+    content: v.union(v.string(), v.null()),
+    dropped: v.number(),
+    error: v.union(v.string(), v.null()),
+  }).index('by_job', ['jobId', 'section']),
 
   ingestJobs: defineTable({ total: v.number() }),
 

@@ -33,7 +33,7 @@ export const setFileStatus = internalMutation({
     error: v.union(v.string(), v.null()),
     documentId: v.union(v.id('documents'), v.null()),
   },
-  handler: (ctx, { fileId, ...patch }) => runMutation(ctx, setFileStatusProgram(fileId, patch)),
+  handler: (ctx, { fileId, ...patch }): Promise<void> => runMutation(ctx, setFileStatusProgram(fileId, patch)),
 })
 
 export const cleanupStale = internalMutation({

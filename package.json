@@ -27,6 +27,7 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "seed": "node --env-file-if-exists=.env.local scripts/seed.ts",
     "eval": "node --env-file-if-exists=.env.local scripts/eval.ts",
+    "eval:overview": "node --env-file-if-exists=.env.local scripts/eval-overview.ts",
     "deploy:web": "vite build && wrangler deploy"
   },
   "dependencies": {

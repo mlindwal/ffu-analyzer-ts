@@ -1,8 +1,8 @@
-import { Context, Effect, Layer, Option, Ref, Schema } from 'effect'
-import { Chat, LanguageModel, type Prompt, Tool, Toolkit } from 'effect/ai'
-import type { ChatTurn } from '#domain/Chat'
+import { Context, Effect, Layer, Option, Ref, Schema, Stream } from 'effect'
+import { Chat, LanguageModel, type Prompt, type Response, Tool, Toolkit } from 'effect/ai'
+import type { AnswerDraft, ChatTurn } from '#domain/Chat'
 import { PageText } from '#domain/Chunking'
-import { type CitedAnswer, citationMarker, pageKey, resolveCitations } from '#domain/Citations'
+import { type CitedAnswer, citationMarker, pageKey, resolveCitations, resolvePartialCitations } from '#domain/Citations'
 import type { DocumentSummary } from '#domain/Document'
 import { DocumentNotFound, EmbeddingError, LanguageModelError, ToolStepLimitExceeded } from '#domain/Errors'
 import { SearchHit } from '#domain/Retrieval'
@@ -21,14 +21,22 @@ const PagesRead = Schema.Struct({
   pages: Schema.Array(PageText),
 })
 
+const SearchParams = Schema.Struct({
+  query: Schema.String.annotate({ description: 'What to look for, in Swedish when possible.' }),
+})
+
+const ReadParams = Schema.Struct({
+  document_id: Schema.String.annotate({ description: 'A document id from the document list or a search result.' }),
+  first_page: Schema.Int.annotate({ description: 'First page to read, 1-based.' }),
+  last_page: Schema.Int.annotate({ description: 'Last page to read, inclusive.' }),
+})
+
 const SearchDocuments = Tool.make('search_documents', {
   description:
     'Search all FFU documents for passages relevant to a query. Returns the best matching passages with their ' +
     'document id, filename, page and whether the document is the latest revision. Search several times with ' +
     'different wording (Swedish terms, AMA/BSAB codes, section names) when the first results are thin.',
-  parameters: Schema.Struct({
-    query: Schema.String.annotate({ description: 'What to look for, in Swedish when possible.' }),
-  }),
+  parameters: SearchParams,
   success: SearchResults,
   failure: EmbeddingError,
   failureMode: 'return',
@@ -36,11 +44,7 @@ const SearchDocuments = Tool.make('search_documents', {
 
 const ReadPages = Tool.make('read_pages', {
   description: `Read consecutive pages of one document (at most ${MAX_PAGES_PER_READ} per call), e.g. to see the context around a search hit or a table that continues on the next page.`,
-  parameters: Schema.Struct({
-    document_id: Schema.String.annotate({ description: 'A document id from the document list or a search result.' }),
-    first_page: Schema.Int.annotate({ description: 'First page to read, 1-based.' }),
-    last_page: Schema.Int.annotate({ description: 'Last page to read, inclusive.' }),
-  }),
+  parameters: ReadParams,
   success: PagesRead,
   failure: DocumentNotFound,
   failureMode: 'return',
@@ -48,19 +52,21 @@ const ReadPages = Tool.make('read_pages', {
 
 export const FfuToolkit = Toolkit.make(SearchDocuments, ReadPages)
 
+const boundedPages = (firstPage: number, lastPage: number) => {
+  const first = Math.max(1, firstPage)
+  return { first, last: Math.min(Math.max(first, lastPage), first + MAX_PAGES_PER_READ - 1) }
+}
+
 const FfuToolkitLayer = FfuToolkit.toLayer(
   Effect.gen(function* () {
     const store = yield* DocumentStore
     const retriever = yield* Retriever
     return FfuToolkit.of({
       search_documents: ({ query }) => retriever.search(query).pipe(Effect.map((results) => ({ results }))),
-      read_pages: ({ document_id, first_page, last_page }) => {
-        const first = Math.max(1, first_page)
-        const last = Math.min(Math.max(first, last_page), first + MAX_PAGES_PER_READ - 1)
-        return store
-          .readPages({ documentId: document_id, first, last })
-          .pipe(Effect.map((read) => ({ documentId: document_id, ...read })))
-      },
+      read_pages: ({ document_id, first_page, last_page }) =>
+        store
+          .readPages({ documentId: document_id, ...boundedPages(first_page, last_page) })
+          .pipe(Effect.map((read) => ({ documentId: document_id, ...read }))),
     })
   }),
 )
@@ -93,7 +99,7 @@ const decodePages = Schema.decodeUnknownOption(PagesRead)
 
 type SeenPage = readonly [key: string, filename: string]
 
-const pagesInResult = (name: string, result: unknown): ReadonlyArray<SeenPage> => {
+export const pagesInResult = (name: string, result: unknown): ReadonlyArray<SeenPage> => {
   if (name === 'search_documents') {
     return Option.match(decodeSearch(result), {
       onNone: () => [],
@@ -120,12 +126,86 @@ export const seenPages = (prompt: Prompt.Prompt): Map<string, string> =>
     ),
   )
 
+export type ReportProgress = (draft: AnswerDraft) => Effect.Effect<void>
+
+type FfuStreamPart = Response.StreamPart<Toolkit.Tools<typeof FfuToolkit>, 'opaque'>
+
+interface Run {
+  text: string
+  activity: string | null
+  readonly seen: Map<string, string>
+  roundCalledTools: boolean
+  lastRoundCalledTools: boolean
+  rounds: number
+}
+
+const newRun = (): Run => ({
+  text: '',
+  activity: null,
+  seen: new Map(),
+  roundCalledTools: false,
+  lastRoundCalledTools: false,
+  rounds: 0,
+})
+
+const pageSpan = (first: number, last: number) => (first === last ? `page ${first}` : `pages ${first}–${last}`)
+
+const decodeSearchParams = Schema.decodeUnknownOption(SearchParams)
+const decodeReadParams = Schema.decodeUnknownOption(ReadParams)
+
+const describeRead = (params: typeof ReadParams.Type, documents: ReadonlyArray<DocumentSummary>) => {
+  const { first, last } = boundedPages(params.first_page, params.last_page)
+  const filename = documents.find((doc) => doc.id === params.document_id)?.filename ?? 'a document'
+  return `Reading ${filename}, ${pageSpan(first, last)}`
+}
+
+export const describeToolCall = (name: string, params: unknown, documents: ReadonlyArray<DocumentSummary>): string =>
+  Option.getOrElse(
+    name === 'search_documents'
+      ? Option.map(decodeSearchParams(params), ({ query }) => `Searching for “${query}”`)
+      : Option.map(decodeReadParams(params), (read) => describeRead(read, documents)),
+    () => 'Searching the documents',
+  )
+
+const finishRound = (run: Run) => {
+  run.rounds += 1
+  run.lastRoundCalledTools = run.roundCalledTools
+  if (run.roundCalledTools) run.text = ''
+  run.roundCalledTools = false
+}
+
+const followPart = (run: Run, part: FfuStreamPart, documents: ReadonlyArray<DocumentSummary>): boolean => {
+  switch (part.type) {
+    case 'text-delta':
+      run.text += part.delta
+      run.activity = null
+      return true
+    case 'tool-call':
+      run.text = ''
+      run.activity = describeToolCall(part.name, part.params, documents)
+      run.roundCalledTools = true
+      return true
+    case 'tool-result':
+      if (!part.isFailure)
+        for (const [key, filename] of pagesInResult(part.name, part.result)) run.seen.set(key, filename)
+      return false
+    case 'finish':
+      finishRound(run)
+      return false
+    default:
+      return false
+  }
+}
+
+const draftOf = (run: Run): AnswerDraft => ({ ...resolvePartialCitations(run.text, run.seen), activity: run.activity })
+
 export class ChatAgent extends Context.Service<
   ChatAgent,
   {
     answer(input: {
       readonly message: string
       readonly history: ReadonlyArray<ChatTurn>
+      readonly onProgress?: ReportProgress
     }): Effect.Effect<CitedAnswer, LanguageModelError | ToolStepLimitExceeded>
   }
 >()('ffu-analyzer-ts/server/chat/ChatAgent') {
@@ -139,22 +219,26 @@ export class ChatAgent extends Context.Service<
 
         return ChatAgent.of({
           answer: Effect.fn('ChatAgent.answer')(
-            function* ({ message, history }) {
+            function* ({ message, history, onProgress = () => Effect.void }) {
               const documents = yield* store.list
               const session = yield* Chat.fromPrompt([
                 { role: 'system', content: systemPrompt(documents) },
                 ...history,
                 { role: 'user', content: message },
               ])
-              for (let step = 1; step <= MAX_TOOL_STEPS; step += 1) {
-                const response = yield* session.generateText({ prompt: [], toolkit })
-                yield* Effect.annotateCurrentSpan({ steps: step })
-                if (response.toolCalls.length > 0) continue
-                const answer = resolveCitations(response.text, seenPages(yield* Ref.get(session.history)))
-                if (answer.dropped > 0) yield* Effect.logWarning(`Dropped ${answer.dropped} unverifiable citation(s)`)
-                return { text: answer.text, citations: answer.citations }
-              }
-              return yield* new ToolStepLimitExceeded({ steps: MAX_TOOL_STEPS })
+              const run = newRun()
+              yield* session
+                .streamText({ prompt: [], toolkit, maxSteps: MAX_TOOL_STEPS })
+                .pipe(
+                  Stream.runForEach((part) =>
+                    followPart(run, part, documents) ? onProgress(draftOf(run)) : Effect.void,
+                  ),
+                )
+              yield* Effect.annotateCurrentSpan({ steps: run.rounds })
+              if (run.lastRoundCalledTools) return yield* new ToolStepLimitExceeded({ steps: MAX_TOOL_STEPS })
+              const answer = resolveCitations(run.text, seenPages(yield* Ref.get(session.history)))
+              if (answer.dropped > 0) yield* Effect.logWarning(`Dropped ${answer.dropped} unverifiable citation(s)`)
+              return { text: answer.text, citations: answer.citations }
             },
             Effect.provideService(LanguageModel.LanguageModel, model),
             Effect.catchTag('AiError', (error) => Effect.fail(new LanguageModelError({ message: error.message }))),

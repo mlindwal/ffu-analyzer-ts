@@ -62,7 +62,7 @@ export const cases: ReadonlyArray<EvalCase> = [
     id: 'groundwater',
     question: 'På vilket djup ligger grundvattenytan enligt den geotekniska undersökningen?',
     sources: [{ file: '13.3 PM Geoteknik', pages: [8] }],
-    facts: [/0,5\s*(–|-|till)\s*2,5/],
+    facts: [/0,5\s*(–|-|till|och)\s*2,5/],
   },
   {
     id: 'change-memo-2',

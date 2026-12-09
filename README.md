@@ -13,6 +13,9 @@ backend on Convex (EU), frontend on Cloudflare.
 - **Answers you can check.** The agent searches the documents and reads the pages it needs. Every claim
   cites a page; a citation survives only if a tool really returned that page in this conversation, so an
   invented source never reaches the user. Citations are chips that open the PDF at that page.
+- **Answers that stream.** While the agent works you see what it does ("Searching for “viten”", "Reading
+  AF Del 2, pages 4–5"), then the answer as it is written, its chips verified as they appear. The draft
+  lives in the database, so a reload mid-answer loses nothing.
 - **Retrieval that suits tender documents.** Text is extracted per page and chunked within pages. Search
   fuses embedding similarity with full-text search (reciprocal rank fusion), so both paraphrases and exact
   terms (AMA codes, "sysselsättningskrav") are found. Reading is bounded (≤ 6 pages per call), so large
@@ -50,7 +53,8 @@ The code is built for fast, safe change, by people and by AI agents:
 
 ### What's next
 
-- **Streaming answers**: answers currently arrive whole (median ~10 s).
+- **A Stop button** for answers being written, and faster first steps (the agent's searching takes most of
+  the median ~10 s).
 - **More evals and an LLM judge** for open questions such as summaries and comparisons, and running evals
   in CI against a staging deployment.
 - **Structured extraction**: deadlines, penalties, requirements and quantities as a reviewable checklist

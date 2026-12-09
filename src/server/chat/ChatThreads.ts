@@ -1,5 +1,5 @@
-import { Context, Effect, Layer } from 'effect'
-import type { ChatTurn } from '#domain/Chat'
+import { Context, Effect, Layer, Schema } from 'effect'
+import type { AnswerDraft, ChatTurn } from '#domain/Chat'
 import type { Citation } from '#domain/Citations'
 import { NoDocuments, ThreadNotFound } from '#domain/Errors'
 import { internal } from '../../../convex/_generated/api.js'
@@ -8,6 +8,10 @@ import { ActionCtx } from '../convex/ConvexCtx.ts'
 
 export type ThreadId = Id<'threads'>
 export type MessageId = Id<'messages'>
+
+class DraftNotSaved extends Schema.TaggedError<DraftNotSaved>()('DraftNotSaved', {
+  cause: Schema.Defect(),
+}) {}
 
 export interface StoredMessage {
   readonly id: MessageId
@@ -29,6 +33,7 @@ export class ChatThreads extends Context.Service<
       threadId: ThreadId,
       answer: { readonly text: string; readonly citations: ReadonlyArray<Citation> },
     ): Effect.Effect<void>
+    saveDraft(threadId: ThreadId, draft: AnswerDraft): Effect.Effect<void>
     deleteMessage(messageId: MessageId): Effect.Effect<void>
   }
 >()('ffu-analyzer-ts/server/chat/ChatThreads') {
@@ -64,6 +69,12 @@ export class ChatThreads extends Context.Service<
                 citations: [...answer.citations],
               }),
           ).pipe(Effect.asVoid),
+        saveDraft: (threadId, draft) =>
+          Effect.tryPromise({
+            try: (): Promise<null> =>
+              ctx.runMutation(internal.threads.saveDraft, { threadId, ...draft, citations: [...draft.citations] }),
+            catch: (cause) => new DraftNotSaved({ cause }),
+          }).pipe(Effect.catch((error) => Effect.logWarning('Draft not saved', error.cause))),
         deleteMessage: (messageId) =>
           Effect.promise((): Promise<null> => ctx.runMutation(internal.threads.deleteMessage, { messageId })).pipe(
             Effect.asVoid,
@@ -105,18 +116,33 @@ export class ChatThreads extends Context.Service<
           addAnswer: (threadId, { text, citations }) =>
             Effect.sync(() => {
               memory.messages.push({ id: nextId('message'), threadId, role: 'assistant', content: text, citations })
+              memory.drafts.delete(threadId)
+            }),
+          saveDraft: (threadId, draft) =>
+            Effect.sync(() => {
+              memory.drafts.set(threadId, draft)
+              memory.savedDrafts.push(draft)
             }),
           deleteMessage: (messageId) =>
             Effect.sync(() => {
               const index = memory.messages.findIndex((m) => m.id === messageId)
-              if (index !== -1) memory.messages.splice(index, 1)
+              const message = memory.messages[index]
+              if (message === undefined) return
+              memory.messages.splice(index, 1)
+              memory.drafts.delete(message.threadId)
             }),
         })
       }),
-    ).pipe(Layer.provideMerge(Layer.sync(ChatThreadsMemory, () => ({ messages: [] }))))
+    ).pipe(
+      Layer.provideMerge(Layer.sync(ChatThreadsMemory, () => ({ messages: [], drafts: new Map(), savedDrafts: [] }))),
+    )
 }
 
 export class ChatThreadsMemory extends Context.Service<
   ChatThreadsMemory,
-  { readonly messages: Array<StoredMessage> }
+  {
+    readonly messages: Array<StoredMessage>
+    readonly drafts: Map<ThreadId, AnswerDraft>
+    readonly savedDrafts: Array<AnswerDraft>
+  }
 >()('ffu-analyzer-ts/server/chat/ChatThreads/ChatThreadsMemory') {}

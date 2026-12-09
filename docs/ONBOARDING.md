@@ -540,19 +540,24 @@ failure type:
 #### 3. The loop
 
 ```ts
-for (let step = 1; step <= MAX_TOOL_STEPS; step++) {            // MAX_TOOL_STEPS = 10
-  const response = yield* session.generateText({ prompt: [], toolkit })
-  if (response.toolCalls.length > 0) continue                   // tools ran; ask the model again
-  const answer = resolveCitations(response.text, seenPages(yield* Ref.get(session.history)))
-  return { text: answer.text, citations: answer.citations }
-}
-return yield* new ToolStepLimitExceeded({ steps: MAX_TOOL_STEPS })
+const run = newRun()
+yield* session.streamText({ prompt: [], toolkit, maxSteps: MAX_TOOL_STEPS }).pipe(   // MAX_TOOL_STEPS = 10
+  Stream.runForEach((part) => (followPart(run, part, documents) ? onProgress(draftOf(run)) : Effect.void)),
+)
+if (run.lastRoundCalledTools) return yield* new ToolStepLimitExceeded({ steps: MAX_TOOL_STEPS })
+const answer = resolveCitations(run.text, seenPages(yield* Ref.get(session.history)))
 ```
 
-Each `generateText` is one model round trip. When the model returns tool calls, Effect AI runs the handlers
-and appends both the calls and their results to the session history; the loop then asks the model to
-continue. When the model returns plain text, that's the answer. The step limit turns a model that never
-stops searching into a typed error the user sees, not a hang.
+Each round is one streamed model call. When a round ends in tool calls, Effect AI runs the handlers, appends
+the calls and their results to the session history and starts the next round, up to `maxSteps`. When a round
+ends in plain text, that's the answer. The step limit turns a model that never stops searching into a typed
+error the user sees, not a hang.
+
+While the stream runs, `followPart` keeps the user posted through `onProgress`: each tool call becomes a step
+line (`describeToolCall`: "Searching for “viten”", "Reading AF Del 2, pages 4–5"), and each text delta
+updates the draft answer, its citations resolved against the pages returned so far
+(`resolvePartialCitations`). `Conversation` saves these drafts to the thread, throttled, and the browser
+shows them live ([ADR 0015](adr/0015-streaming-answers-through-drafts.md)).
 
 Provider errors (`AiError`) are mapped to the app's `LanguageModelError` at the boundary
 (`Effect.catchTag('AiError', …)` in `answer`), so nothing OpenAI-specific leaks past this file.
@@ -655,14 +660,17 @@ The UI uses Effect UI, an Elm-style architecture (if you know Redux or Elm, it's
 - **view(model) → HTML**, also pure.
 - **Commands** are the only place for I/O (`AskQuestion` calls `convex.action(api.chat.ask, …)` and maps
   the result to `SucceededAsk` or `FailedAsk`).
-- **Queries** are live data: `LiveThreadMessages` and `LiveIngestProgress` wrap `convex.watch(...)`
-  (a Convex subscription as an Effect `Stream`), so new messages and progress appear without polling.
+- **Queries** are live data: `LiveThread` and `LiveIngestProgress` wrap `convex.watch(...)`
+  (a Convex subscription as an Effect `Stream`), so new messages, the answer being written and progress
+  appear without polling.
 
 Follow a question through [ChatPanel.ts](../src/web/chat/components/ChatPanel.ts) (its messages are in
 [ChatPanelMessage.ts](../src/web/chat/components/ChatPanelMessage.ts), its view in
 [ChatView.ts](../src/web/chat/components/ChatView.ts)): `SubmittedQuestion` sets `asking`
-(the question shows immediately) and runs `AskQuestion` → the server stores the question and answer → the live
-`messages` query updates → `LoadedMessages` clears `asking` once the stored answer is there. `App.ts` owns the
+(the question shows immediately) and, in a new conversation, starts a thread (`StartThread`) → `AskQuestion` → the
+server stores the question, then saves a draft as
+the agent searches, reads and writes → the live `thread` query shows each step and the text as it grows → the
+stored answer replaces the draft in the same update, and `LoadedThread` clears `asking`. `App.ts` owns the
 shared layout state (which PDF page the viewer shows, whether the sidebar is out); panels report events such
 as `OpenedCitation` upward. `main.ts` provides the platform Layers (the Convex client, HTTP, `localStorage`
 for the per-browser conversation history).
@@ -789,7 +797,7 @@ These are known and visible in the code, and good places to contribute:
   and drawings** have no text layer and are stored empty; there's no OCR.
 - **Swedish text search** is word-based and doesn't split compound words, so `krav` won't find
   `sysselsättningskrav`. Embeddings partly cover this.
-- **No streaming**: answers arrive whole (median about 10 s); the UI shows progress phrases meanwhile.
+- **No Stop button**: an answer being written can't be cancelled; it needs a cancel flag the action checks.
 - **One shared project, no authentication in the backend**: the live site sits behind Cloudflare Access, but
   Convex functions don't check who calls them, and anyone who can reach the site can replace the FFU. Project
   management and access control are the README's next steps.

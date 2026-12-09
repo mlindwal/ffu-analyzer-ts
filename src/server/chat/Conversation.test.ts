@@ -80,4 +80,33 @@ describe('Conversation', () => {
       assert.deepStrictEqual(yield* Effect.flip(ask(null, 'Hej')), new NoDocuments())
     }).pipe(Effect.provide(testLayer([], false))),
   )
+
+  it.effect('shows each step as a draft, and the stored answer replaces it', () =>
+    Effect.gen(function* () {
+      yield* ask(null, 'Vilken jord?')
+      const { drafts, savedDrafts } = yield* ChatThreadsMemory
+      assert.deepStrictEqual(
+        savedDrafts.map((d) => d.activity),
+        ['Searching for “lera”', null],
+      )
+      assert.strictEqual(drafts.size, 0)
+    }).pipe(
+      Effect.provide(
+        testLayer([
+          { toolCalls: [{ name: 'search_documents', params: { query: 'lera' } }] },
+          { text: `Lera och silt ${citationMarker('doc-1', 1)}.` },
+        ]),
+      ),
+    ),
+  )
+
+  it.effect('removes the draft with the question when answering fails partway', () =>
+    Effect.gen(function* () {
+      yield* Effect.flip(ask(null, 'Vilken jord?'))
+      const { drafts, savedDrafts, messages } = yield* ChatThreadsMemory
+      assert.isAbove(savedDrafts.length, 0)
+      assert.strictEqual(drafts.size, 0)
+      assert.lengthOf(messages, 0)
+    }).pipe(Effect.provide(testLayer([{ toolCalls: [{ name: 'search_documents', params: { query: 'lera' } }] }]))),
+  )
 })

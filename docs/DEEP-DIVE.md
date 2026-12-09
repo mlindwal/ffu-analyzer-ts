@@ -506,8 +506,9 @@ every hit and is told to prefer the latest version and to say when sources confl
 **What does an answer cost, and how long does it take?**
 A few model steps: some searches (one embedding call each) and page reads, then the answer. In the
 last three full eval runs (30 answers) an answer took 10 seconds at the median, between 6 and 16
-seconds. The step limit (10) and the page cap (6 per read) bound the worst case. Answers arrive whole;
-streaming the final text is on the list.
+seconds. The step limit (10) and the page cap (6 per read) bound the worst case. Meanwhile the user sees
+each step (what is searched, which pages are read) and then the text as it is written, with chips that
+are verified as they appear ([ADR 0015](adr/0015-streaming-answers-through-drafts.md)).
 
 **How is this tested without calling OpenAI?**
 Citations, chunking, fusion and filename parsing are pure functions with table tests on real

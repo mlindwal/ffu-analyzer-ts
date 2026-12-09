@@ -54,7 +54,10 @@ The chat agent still reads whole documents (`read_document`); retrieval over `ch
       in this conversation (derived from the transcript) and numbers them `[n]` with a source list
 - [x] Threads and messages persisted server-side (`threads`, `messages`, scoped to the ingest job); history is
       read on the server, a failed answer removes its question again
-- [ ] Streaming (deferred: answers arrive whole, the question shows immediately)
+- [x] Streaming: each step (searching, reading which pages) and then the text as it is written, with live
+      verified chips, through a draft row the thread query carries (ADR 0015)
+      Evals after the change: 9/10 at first; the miss was a correct answer the fact pattern didn't accept
+      ("0,5 och 2,5"), so the pattern now does. 10/10, answers in 7–12.5 s as before.
 
 Verified on the real FFU: answers cite AF, 13.7 and the KFU memos per page; asked whether 10.1's
 excavation quantities changed, the agent compared old and revised pages and the change memo.

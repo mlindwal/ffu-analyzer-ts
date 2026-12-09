@@ -2,17 +2,17 @@ import { Effect, Option, Schema, Stream } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, Subscription } from 'effect/ui'
 import { Html } from 'effect/ui/html'
-import type { ChatMessage } from '#domain/Chat'
+import type { ThreadView } from '#domain/Chat'
 import { describeAppError } from '#domain/Errors'
 import { HistoryChange, type SavedConversations, savedFor } from '#domain/SavedConversations'
 import { api } from '../../../../convex/_generated/api.js'
 import { Convex } from '../../backend/Convex.ts'
 import { LiveIngestProgress } from '../../queries/LiveIngestProgress.ts'
 import { LiveSavedConversations } from '../../queries/LiveSavedConversations.ts'
-import { LiveThreadMessages } from '../../queries/LiveThreadMessages.ts'
+import { LiveThread } from '../../queries/LiveThread.ts'
 import { ConversationHistory } from '../ConversationHistory.ts'
 import { ChatPanelEvent, ChatPanelMessage } from './ChatPanelMessage.ts'
-import { type ChatViewState, chatHeader, composer, turnList } from './ChatView.ts'
+import { answerArrived, type ChatViewState, chatHeader, composer, turnList } from './ChatView.ts'
 
 const THINKING_INTERVAL = '2400 millis'
 
@@ -40,6 +40,29 @@ export class AskQuestion extends Command.Service<AskQuestion>()('ffu-analyzer-ts
   )
 }
 
+export class StartThread extends Command.Service<StartThread>()('ffu-analyzer-ts/web/chat/components/StartThread', {
+  args: { question: Schema.String },
+  success: ChatPanelMessage,
+  mode: 'queue',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const convex = yield* Convex
+      return ({ question }) =>
+        convex.mutation(api.threads.start, {}).pipe(
+          Effect.match({
+            onSuccess: (threadId) => ChatPanelMessage.StartedThread({ threadId, question }),
+            onFailure: (error) =>
+              ChatPanelMessage.FailedAsk({ question, reason: describeAppError(error), threadGone: false }),
+          }),
+        )
+    }),
+  )
+}
+
+const askIn = (threadId: string | null, question: string) =>
+  threadId === null ? StartThread.make({ question }) : AskQuestion.make({ threadId, message: question })
+
 export class RecordHistory extends Command.Service<RecordHistory>()(
   'ffu-analyzer-ts/web/chat/components/RecordHistory',
   { args: { change: HistoryChange }, mode: 'queue' },
@@ -63,11 +86,10 @@ const restoreActive = <S extends PanelState>(state: S, saved: SavedConversations
     ? state
     : { ...state, restored: true, threadId: state.threadId ?? savedFor(saved, state.jobId).active }
 
-const answerStored = (messages: ReadonlyArray<ChatMessage> | null | undefined, question: string | null) => {
-  if (messages === undefined) return false
-  if (messages === null || question === null) return true
-  const [asked, answer] = messages.slice(-2)
-  return asked?.role === 'user' && asked.content === question && answer?.role === 'assistant'
+const answerStored = (thread: ThreadView | null | undefined, question: string | null) => {
+  if (thread === undefined) return false
+  if (thread === null || question === null) return true
+  return answerArrived(thread.messages, question)
 }
 
 const askingModel = (question: string) => ({
@@ -95,10 +117,10 @@ export const ChatPanelNoDeps = Html.component({
   message: ChatPanelMessage,
   events: ChatPanelEvent,
   queries: {
-    messages: {
-      query: LiveThreadMessages,
+    thread: {
+      query: LiveThread,
       args: ({ model }) => (model.threadId === null ? undefined : { threadId: model.threadId }),
-      onChange: (result) => (AsyncResult.isSuccess(result) ? ChatPanelMessage.LoadedMessages() : undefined),
+      onChange: (result) => (AsyncResult.isSuccess(result) ? ChatPanelMessage.LoadedThread() : undefined),
     },
     project: {
       query: LiveIngestProgress,
@@ -132,12 +154,21 @@ export const ChatPanelNoDeps = Html.component({
     SubmittedQuestion: ($) => {
       const question = $.model.draft.trim()
       if (question === '' || $.model.asking !== null) return $.model
-      return $.evolve(askingModel(question)).run(AskQuestion.make({ threadId: $.model.threadId, message: question }))
+      return $.evolve(askingModel(question)).run(askIn($.model.threadId, question))
     },
     ClickedSuggestion: ($, { question }) =>
-      $.model.asking !== null
-        ? $.model
-        : $.evolve(askingModel(question)).run(AskQuestion.make({ threadId: $.model.threadId, message: question })),
+      $.model.asking !== null ? $.model : $.evolve(askingModel(question)).run(askIn($.model.threadId, question)),
+    StartedThread: ($, { threadId, question }) => {
+      const { jobId } = $.model
+      const next = $.evolve({ threadId })
+      const ask = AskQuestion.make({ threadId, message: question })
+      return jobId === null
+        ? next.run(ask)
+        : next.run(
+            ask,
+            RecordHistory.make({ change: HistoryChange.cases.Started.make({ jobId, threadId, title: question }) }),
+          )
+    },
     ClickedNewConversation: ($) => {
       const next = $.evolve({ threadId: null, error: null, restored: true, historyOpen: false })
       return $.model.jobId === null
@@ -178,17 +209,13 @@ export const ChatPanelNoDeps = Html.component({
     ClickedCitation: ($, { source }) => $.emit(ChatPanelEvent.OpenedCitation({ source })),
     TickedThinking: ($) => ($.model.asking === null ? $.model : $.evolve({ thinkingStep: (n) => n + 1 })),
     SucceededAsk: ($, { threadId }) => {
-      const { jobId, asking } = $.model
       const stored =
         threadId === $.model.threadId &&
-        answerStored(Option.getOrUndefined(AsyncResult.value($.queries.messages)), asking)
-      const next = $.evolve(stored ? { threadId, asking: null, answered: false } : { threadId, answered: true })
-      return $.model.threadId === null && jobId !== null && asking !== null
-        ? next.run(RecordHistory.make({ change: HistoryChange.cases.Started.make({ jobId, threadId, title: asking }) }))
-        : next
+        answerStored(Option.getOrUndefined(AsyncResult.value($.queries.thread)), $.model.asking)
+      return $.evolve(stored ? { threadId, asking: null, answered: false } : { threadId, answered: true })
     },
-    LoadedMessages: ($) =>
-      $.model.answered && answerStored(Option.getOrUndefined(AsyncResult.value($.queries.messages)), $.model.asking)
+    LoadedThread: ($) =>
+      $.model.answered && answerStored(Option.getOrUndefined(AsyncResult.value($.queries.thread)), $.model.asking)
         ? $.evolve({ asking: null, answered: false })
         : $.model,
     FailedAsk: ($, { question, reason, threadGone }) =>
@@ -214,10 +241,15 @@ export const ChatPanelNoDeps = Html.component({
   view: (h, model) => {
     const state: ChatViewState = {
       ...model,
-      messages: AsyncResult.match(h.queries.messages, {
+      messages: AsyncResult.match(h.queries.thread, {
         onInitial: () => [],
         onFailure: () => [],
-        onSuccess: ({ value }) => value ?? [],
+        onSuccess: ({ value }) => value?.messages ?? [],
+      }),
+      draft: AsyncResult.match(h.queries.thread, {
+        onInitial: () => null,
+        onFailure: () => null,
+        onSuccess: ({ value }) => value?.draft ?? null,
       }),
       conversations: AsyncResult.match(h.queries.saved, {
         onInitial: () => [],
@@ -231,7 +263,7 @@ export const ChatPanelNoDeps = Html.component({
         chatHeader(h, state),
         turnList(h, state),
         model.error !== null && h.p.class('error').attr('role', 'alert').children(model.error),
-        composer(h, model.draft, model.asking),
+        composer(h, model.draft, model.asking !== null || state.draft !== null),
       )
   },
 })
@@ -239,8 +271,9 @@ export const ChatPanelNoDeps = Html.component({
 export const ChatPanel = ChatPanelNoDeps.pipe(
   Component.provide([
     AskQuestion.layer,
+    StartThread.layer,
     RecordHistory.layer,
-    LiveThreadMessages.layer,
+    LiveThread.layer,
     LiveIngestProgress.layer,
     LiveSavedConversations.layer,
   ]),

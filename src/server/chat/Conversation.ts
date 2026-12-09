@@ -1,7 +1,25 @@
-import { Context, Effect, Layer } from 'effect'
+import { Clock, Context, Effect, Layer, Ref } from 'effect'
+import type { AnswerDraft } from '#domain/Chat'
 import type { LanguageModelError, NoDocuments, ThreadNotFound, ToolStepLimitExceeded } from '#domain/Errors'
-import { ChatAgent } from './ChatAgent.ts'
+import { ChatAgent, type ReportProgress } from './ChatAgent.ts'
 import { ChatThreads, type ThreadId } from './ChatThreads.ts'
+
+export const DRAFT_INTERVAL_MS = 250
+
+const throttledDrafts = (save: (draft: AnswerDraft) => Effect.Effect<void>) =>
+  Effect.gen(function* () {
+    const last = yield* Ref.make<{ readonly at: number; readonly activity: string | null } | null>(null)
+    const report: ReportProgress = (draft) =>
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis
+        const previous = yield* Ref.get(last)
+        const due = previous === null || previous.activity !== draft.activity || now - previous.at >= DRAFT_INTERVAL_MS
+        if (!due) return
+        yield* Ref.set(last, { at: now, activity: draft.activity })
+        yield* save(draft)
+      })
+    return report
+  })
 
 export class Conversation extends Context.Service<
   Conversation,
@@ -22,7 +40,8 @@ export class Conversation extends Context.Service<
           const question = yield* threads.addQuestion({ threadId, content: message })
           yield* Effect.gen(function* () {
             const history = yield* threads.historyBefore(question.threadId, question.messageId)
-            const answer = yield* agent.answer({ message, history })
+            const onProgress = yield* throttledDrafts((draft) => threads.saveDraft(question.threadId, draft))
+            const answer = yield* agent.answer({ message, history, onProgress })
             yield* threads.addAnswer(question.threadId, answer)
           }).pipe(Effect.onError(() => threads.deleteMessage(question.messageId)))
           return question.threadId

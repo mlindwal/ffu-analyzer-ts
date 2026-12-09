@@ -72,7 +72,7 @@ const run = Effect.gen(function* () {
   const ask = Effect.fn('eval.ask')(function* (testCase: EvalCase) {
     const started = yield* Clock.currentTimeMillis
     const threadId = yield* call(() => convex.action(api.chat.ask, { threadId: null, message: testCase.question }))
-    const messages = (yield* call(() => convex.query(api.threads.messages, { threadId }))) ?? []
+    const messages = (yield* call(() => convex.query(api.threads.get, { threadId })))?.messages ?? []
     const last = messages.at(-1)
     const answer: Answer = { text: last?.role === 'assistant' ? last.content : '', citations: last?.citations ?? [] }
     const seconds = ((yield* Clock.currentTimeMillis) - started) / 1000

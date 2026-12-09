@@ -46,6 +46,15 @@ export const resolveCitations = (
   return { text: resolved.replace(/ +([.,;:])/g, '$1').trim(), citations, dropped }
 }
 
+const UNFINISHED_MARKER = /\[\[[^\]\n]*\]?$|\[$/
+
+export const withoutUnfinishedMarker = (text: string): string => text.replace(UNFINISHED_MARKER, '')
+
+export const resolvePartialCitations = (text: string, seen: ReadonlyMap<string, string>): CitedAnswer => {
+  const { text: resolved, citations } = resolveCitations(withoutUnfinishedMarker(text), seen)
+  return { text: resolved, citations }
+}
+
 export const PageRef = Schema.Struct({
   documentId: Schema.String,
   filename: Schema.String,

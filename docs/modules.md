@@ -59,12 +59,18 @@ Splitting page text into retrieval chunks ([ADR 0007](adr/0007-page-bounded-chun
   filename) become a `Citation`; other markers are removed and counted in `dropped`. The same page cited twice
   keeps one number. Removing a marker can leave a space before punctuation, which is tidied.
 - `CitedAnswer.text` holds `[n]` markers that refer to `citations`.
+- `resolvePartialCitations`: the same rule for text still being written. `withoutUnfinishedMarker` holds back a
+  marker cut off at the end, so raw `[[…` never shows, and numbering by first use keeps every chip's number as the
+  text grows ([ADR 0015](adr/0015-streaming-answers-through-drafts.md)).
 - `PageRef`: a page to show in the viewer, from a citation chip or the document list.
 
 ### `src/domain/Chat.ts`
 
 - `ChatTurn`: one turn in the shape the agent accepts as history.
 - `ChatMessage`: a stored message as the browser shows it.
+- `AnswerDraft`: an answer being written: its text so far with verified citations, or, before text arrives, the step
+  the agent is on (`activity`).
+- `ThreadView`: a thread's messages and its draft, read together so the stored answer replaces the draft at once.
 
 ### `src/domain/SavedConversations.ts`
 
@@ -128,8 +134,9 @@ time, retries for retryable errors only.
 
 ### `src/server/ai/ScriptedLanguageModel.ts`
 
-Test double for `LanguageModel`: replays a script of turns (text, or tool calls) and records every prompt in
-`ScriptedPrompts`. Fails with an `AiError` once the script runs out, so a test notices an unexpected extra turn.
+Test double for `LanguageModel`: replays a script of turns (text, tool calls, or text followed by tool calls) and
+records every prompt in `ScriptedPrompts`. Streamed text arrives in deltas of `STREAMED_DELTA_LENGTH` characters, so
+tests see drafts grow. Fails with an `AiError` once the script runs out, so a test notices an unexpected extra turn.
 
 ### `src/server/ingest/Ingest.ts`
 
@@ -198,19 +205,26 @@ The tool-calling agent ([ADR 0009](adr/0009-tool-agent-verified-citations.md)).
 - `systemPrompt`: rules plus one line per document (`describeDocument`).
 - `FfuToolkit`: `search_documents` and `read_pages`; `read_pages` is clamped to `MAX_PAGES_PER_READ` pages
   (one tool result stays well inside the context window). Tool failures return to the model as results.
-- `seenPages`: every page a tool returned in this conversation, keyed by `pageKey`, valued by filename.
-- `answer` runs at most `MAX_TOOL_STEPS` model turns.
+- `seenPages`: every page a tool returned in this conversation, keyed by `pageKey`, valued by filename. The stored
+  answer is resolved against it; while streaming, `pagesInResult` collects the same pages from each tool result.
+- `answer` streams at most `MAX_TOOL_STEPS` model rounds and reports an `AnswerDraft` to `onProgress` on every new
+  step and text delta ([ADR 0015](adr/0015-streaming-answers-through-drafts.md)). Text from a round that ends in
+  tool calls is taken back. A last round that still calls tools fails with `ToolStepLimitExceeded`.
+- `describeToolCall`: the step shown to the user, from the tool's parameters (decoded, since streamed parameters are
+  untyped): what is searched for, or which file and pages are read.
 
 ### `src/server/chat/Conversation.ts`
 
 `ask` stores the question, reads the thread's history on the server (never from the client), answers, stores the
-answer, and returns the thread id (new when `threadId` is null). On failure the question is removed again.
+answer, and returns the thread id (new when `threadId` is null). On failure the question is removed again, with its
+draft. Drafts are saved on every new step and otherwise at most every `DRAFT_INTERVAL_MS` (`throttledDrafts`).
 
 ### `src/server/chat/ChatThreads.ts`
 
 Conversations from an action. `addQuestion` with a null `threadId` starts a thread for the current documents and
-turns the mutation's refusals (`NoDocuments`, `ThreadNotFound`) into typed errors. `layerMemory` exposes stored
-messages through `ChatThreadsMemory`.
+turns the mutation's refusals (`NoDocuments`, `ThreadNotFound`) into typed errors. `saveDraft` is best-effort: a
+failed write is logged, never fails the answer. `layerMemory` exposes stored messages, current drafts and every
+saved draft through `ChatThreadsMemory`.
 
 ### `src/server/chat/ThreadQueries.ts`
 
@@ -221,6 +235,11 @@ it is gone for the user and the stale-data cleanup deletes it
 - `findCurrentThread`: the thread, if the id names one of the current job.
 - `historyBefore`: the conversation before a message, as model history.
 - `addQuestion` returns refusals as data, since it is called from an action.
+- `startThread`: a new, empty thread for the current job; fails with `NoDocuments` before there is one. The browser
+  starts a thread before asking, so it can watch the first answer being written.
+- `getThread`: messages and draft of a current thread, or null.
+- `saveDraft` keeps one draft per thread; `addMessage` and `deleteMessage` delete it in the same mutation, and
+  `deleteDrafts` is shared with the stale-data cleanup.
 
 ## Convex (`convex/`)
 
@@ -233,6 +252,7 @@ it is gone for the user and the stale-data cleanup deletes it
 - `chunks`: page-bounded text with its embedding; vector index `by_embedding` and search index `by_text`, both
   filtered by `jobId`.
 - `threads`, `messages`: conversations about one job's documents, removed with the job.
+- `drafts`: the answer being written in a thread, at most one; deleted when the answer is stored or fails.
 - `ingestJobs`: one upload of an FFU; the newest is current. `ingestFiles`: one row per uploaded file with its status.
 
 ### `convex/validators.ts`
@@ -258,7 +278,8 @@ thread's live query (`convex/threads.ts`).
 
 ### `convex/threads.ts`
 
-`messages` returns a thread's messages, or null when the thread is gone.
+`start` creates a thread for the current documents and returns its id. `get` returns a thread's messages and draft,
+or null when the thread is gone. `saveDraft` is internal.
 
 ## Browser (`src/web`)
 
@@ -286,7 +307,8 @@ is for tests and stories.
 ### `src/web/chat/components/ChatPanel.ts`
 
 A persisted conversation: its model, `update`, Commands and subscriptions. The thread lives on the server: the panel
-keeps its id, watches its messages live, and shows the question being answered until the stored copy arrives.
+keeps its id, watches its messages and draft live (`LiveThread`), and shows the question being answered until the
+stored copy arrives. The composer stays disabled while an answer is being written, also after a reload.
 
 - `asking` is the question being answered; `answered` means the server replied and the panel waits for the stored
   answer, so the list never goes blank in between. `thinkingStep` advances while asking; the ticker skips its
@@ -297,13 +319,16 @@ keeps its id, watches its messages live, and shows the question being answered u
   more to wait for. In the same thread the answer may be stored before the action replies.
 - `LoadedProject`: a replaced project took its conversations with it. `FailedAsk` with `threadGone` starts a new
   thread on the next question.
+- A first question runs `StartThread`, whose `StartedThread` records the conversation in History and runs
+  `AskQuestion` in the new thread (`askIn`): the panel watches the thread before the answer is written, and a reload
+  mid-answer reopens it.
 - `AskQuestion` runs one question at a time; `RecordHistory` saves history changes and needs `ConversationHistory`,
   which `src/web/main.ts` provides once for the app.
 
 ### `src/web/chat/components/ChatPanelMessage.ts`
 
 `ChatPanelMessage` and `ChatPanelEvent`, apart from the component so that the view module can use them without an
-import cycle. `TickedThinking` shows the next loading phrase; `LoadedMessages` means the open thread's stored messages
+import cycle. `TickedThinking` shows the next loading phrase; `LoadedThread` means the open thread's stored messages
 changed; `LoadedProject` carries the current ingest job, or null.
 
 ### `src/web/chat/components/ChatView.ts`
@@ -315,6 +340,9 @@ The pure view of a conversation over `ChatViewState`: `chatHeader`, `turnList`, 
 - `conversationTitle`: the saved title of the open conversation, else its first question, else the question being
   asked.
 - `pendingQuestion`: the question being answered, unless the stored copy already arrived live (it is not shown twice).
+- `answerInProgress`: a draft exists, or a question is being asked whose answer has not arrived (`answerArrived`).
+  The pending turn then shows the loading phrase with the agent's current step under it, and once text arrives,
+  the text itself with live chips. The list is `aria-busy` meanwhile, so screen readers announce the answer once.
 - On a narrow screen the New conversation button reads "New" (`wide-only` hides the rest), leaving room for the title.
 
 ### `src/web/chat/components/AnswerView.ts`
@@ -349,9 +377,14 @@ text.
 
 Server-side progress of the current ingest job, null before the first one, pushed by Convex.
 
-### `src/web/queries/LiveThreadMessages.ts`
+### `src/web/queries/LiveThread.ts`
 
-A thread's messages, pushed by Convex; null once the thread is gone.
+A thread's messages and draft (`ThreadView`), pushed by Convex; null once the thread is gone.
+
+### `src/web/chat/FollowLatest.ts`
+
+Keeps the answer list scrolled to the newest text while the reader is within `AT_BOTTOM_PX` of the bottom; scrolling
+up stops following until they return. Listeners and the observer go with the element.
 
 ### `src/web/queries/LiveDocuments.ts`
 
@@ -413,9 +446,9 @@ project and status, document list, chat, answers, PDF viewer.
 - Narrow screens: one column with the chat first; the sidebar slides over it from the left with a backdrop, the viewer
   is a sheet sliding up from the bottom, and pages are drawn at the column's width (`.pdf-pages`). Keep the breakpoint
   in step with the narrow-viewport query in `src/web/App.ts`.
-- Answers arrive without a jump: the thinking bubble is a placeholder with the answer's width and a fixed height; the
-  answer takes its place at that size and grows while its content fades in. Only new list items animate (the list is
-  keyed), so live updates to older turns stay still. Loading phrases shine and respect reduced motion.
+- The pending answer has the answer's width: the loading phrase with the current step under it, then the text as it
+  streams, with a caret after its last block. The stored answer replaces the streamed text without animating, since
+  it is the same text. Loading phrases shine; reduced motion turns the motion off.
 - Long filenames and URLs wrap instead of widening the chat; turns keep their full height and the list scrolls.
 
 ## Evals and scripts

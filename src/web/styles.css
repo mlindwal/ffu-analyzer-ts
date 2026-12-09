@@ -800,14 +800,33 @@ button.suggestion:hover {
 }
 
 .turn.pending {
-  height: var(--pending-height);
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 2px;
+  min-height: var(--pending-height);
+  justify-content: center;
   animation: turn-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-.turn.assistant:not(.pending) > * {
-  animation: content-in 0.4s ease-out 0.08s both;
+.turn.pending .activity {
+  font-size: 13px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: content-in 0.3s ease-out both;
+}
+
+.turn.streaming .answer > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: caret 1s steps(2, jump-none) infinite;
 }
 
 @keyframes turn-in {
@@ -832,31 +851,21 @@ button.suggestion:hover {
   }
 }
 
-@supports (interpolate-size: allow-keywords) {
-  .turns {
-    interpolate-size: allow-keywords;
+@keyframes caret {
+  from {
+    opacity: 1;
   }
 
-  .turn.assistant:not(.pending) {
-    min-height: 0;
-    overflow: clip;
-    overflow-clip-margin: 4px;
-    transition: height 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-
-    @starting-style {
-      height: var(--pending-height);
-    }
+  to {
+    opacity: 0.15;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .turn.pending,
-  .turn.assistant:not(.pending) > * {
+  .turn.pending .activity,
+  .turn.streaming .answer > :last-child::after {
     animation: none;
-  }
-
-  .turn.assistant:not(.pending) {
-    transition: none;
   }
 }
 

@@ -1,8 +1,9 @@
 import { DateTime } from 'effect'
 import type { Html } from 'effect/ui/html'
-import type { ChatMessage } from '#domain/Chat'
+import type { AnswerDraft, ChatMessage } from '#domain/Chat'
 import type { Citation } from '#domain/Citations'
 import type { SavedConversation } from '#domain/SavedConversations'
+import { FollowLatest } from '../FollowLatest.ts'
 import { AnswerView, SourceList } from './AnswerView.ts'
 import { ChatPanelMessage } from './ChatPanelMessage.ts'
 
@@ -32,6 +33,7 @@ export interface ChatViewState {
   readonly thinkingStep: number
   readonly historyOpen: boolean
   readonly messages: ReadonlyArray<ChatMessage>
+  readonly draft: AnswerDraft | null
   readonly conversations: ReadonlyArray<SavedConversation>
 }
 
@@ -50,6 +52,14 @@ export const conversationTitle = (state: ChatViewState): string | null =>
   state.conversations.find((c) => c.threadId === state.threadId && state.threadId !== null)?.title ??
   state.messages.find((m) => m.role === 'user')?.content ??
   state.asking
+
+export const answerArrived = (messages: ReadonlyArray<ChatMessage>, question: string | null): boolean => {
+  const [asked, answer] = messages.slice(-2)
+  return question !== null && asked?.role === 'user' && asked.content === question && answer?.role === 'assistant'
+}
+
+export const answerInProgress = (state: ChatViewState): boolean =>
+  state.draft !== null || (state.asking !== null && !answerArrived(state.messages, state.asking))
 
 export const pendingQuestion = (state: ChatViewState): string | null => {
   const last = state.messages.at(-1)
@@ -148,7 +158,7 @@ const storedTurn = (h: H, message: ChatMessage) =>
       SourceList(h, { citations: message.citations, onCite }),
     )
 
-const thinkingTurn = (h: H, thinkingStep: number) =>
+const thinkingTurn = (h: H, thinkingStep: number, activity: string | null) =>
   h.li
     .key('pending-answer')
     .class('turn', 'assistant', 'pending')
@@ -159,23 +169,41 @@ const thinkingTurn = (h: H, thinkingStep: number) =>
         .class('thinking')
         .attr('aria-hidden', 'true')
         .children(`${THINKING_PHRASES[thinkingStep % THINKING_PHRASES.length]}…`),
+      activity !== null && h.span.key(activity).class('activity').attr('aria-hidden', 'true').children(activity),
     )
+
+const streamingTurn = (h: H, draft: AnswerDraft) =>
+  h.li
+    .key('pending-answer')
+    .class('turn', 'assistant', 'streaming')
+    .children(
+      h.span.class('visually-hidden').children('Writing the answer…'),
+      AnswerView(h, { markdown: draft.text, citations: draft.citations, onCite }),
+    )
+
+const pendingAnswer = (h: H, state: ChatViewState) =>
+  state.draft !== null && state.draft.text !== ''
+    ? streamingTurn(h, state.draft)
+    : thinkingTurn(h, state.thinkingStep, state.draft?.activity ?? null)
 
 export const turnList = (h: H, state: ChatViewState) => {
   const pending = pendingQuestion(state)
+  const answering = answerInProgress(state)
   return h.ol
     .class('turns')
     .attr('aria-live', 'polite')
+    .attr('aria-busy', answering ? 'true' : 'false')
+    .onMount(FollowLatest())
     .children(
-      state.messages.length === 0 && state.asking === null && emptyConversation(h),
+      state.messages.length === 0 && state.asking === null && state.draft === null && emptyConversation(h),
       ...state.messages.map((message) => storedTurn(h, message)),
       pending !== null &&
         h.li.key('pending-question').class('turn', 'user').children(h.div.class('content').children(pending)),
-      state.asking !== null && thinkingTurn(h, state.thinkingStep),
+      answering && pendingAnswer(h, state),
     )
 }
 
-export const composer = (h: H, draft: string, asking: string | null) =>
+export const composer = (h: H, draft: string, busy: boolean) =>
   h.form
     .class('ask')
     .on('submit', ChatPanelMessage.SubmittedQuestion())
@@ -184,10 +212,10 @@ export const composer = (h: H, draft: string, asking: string | null) =>
         .attr('aria-label', 'Question')
         .attr('placeholder', 'Ask about the FFU documents')
         .value(draft)
-        .disabled(asking !== null)
+        .disabled(busy)
         .on('input', ({ value }) => ChatPanelMessage.UpdatedDraft({ draft: value })),
       h.button
         .attr('type', 'submit')
-        .disabled(asking !== null || draft.trim() === '')
+        .disabled(busy || draft.trim() === '')
         .children('Send'),
     )

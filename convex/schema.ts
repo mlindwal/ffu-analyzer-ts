@@ -48,6 +48,13 @@ export default defineSchema({
     citations: v.array(citation),
   }).index('by_thread', ['threadId']),
 
+  drafts: defineTable({
+    threadId: v.id('threads'),
+    text: v.string(),
+    activity: v.union(v.string(), v.null()),
+    citations: v.array(citation),
+  }).index('by_thread', ['threadId']),
+
   ingestJobs: defineTable({ total: v.number() }),
 
   ingestFiles: defineTable({

@@ -3,16 +3,24 @@ import {
   addMessage as addMessageProgram,
   addQuestion as addQuestionProgram,
   deleteMessage as deleteMessageProgram,
+  getThread,
   historyBefore as historyBeforeProgram,
-  listMessages,
+  saveDraft as saveDraftProgram,
+  startThread,
 } from '#server/chat/ThreadQueries'
 import { runMutation, runQuery } from '#server/convex/run'
-import { internalMutation, internalQuery, query } from './_generated/server.js'
+import type { Id } from './_generated/dataModel.js'
+import { internalMutation, internalQuery, mutation, query } from './_generated/server.js'
 import { citation } from './validators.ts'
 
-export const messages = query({
+export const get = query({
   args: { threadId: v.string() },
-  handler: (ctx, { threadId }) => runQuery(ctx, listMessages(threadId)),
+  handler: (ctx, { threadId }) => runQuery(ctx, getThread(threadId)),
+})
+
+export const start = mutation({
+  args: {},
+  handler: (ctx): Promise<Id<'threads'>> => runMutation(ctx, startThread),
 })
 
 export const addQuestion = internalMutation({
@@ -33,6 +41,16 @@ export const addMessage = internalMutation({
     citations: v.array(citation),
   },
   handler: (ctx, input) => runMutation(ctx, addMessageProgram(input)),
+})
+
+export const saveDraft = internalMutation({
+  args: {
+    threadId: v.id('threads'),
+    text: v.string(),
+    activity: v.union(v.string(), v.null()),
+    citations: v.array(citation),
+  },
+  handler: (ctx, { threadId, ...draft }) => runMutation(ctx, saveDraftProgram(threadId, draft)),
 })
 
 export const deleteMessage = internalMutation({

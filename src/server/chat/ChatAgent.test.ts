@@ -1,6 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, Layer, Schema } from 'effect'
+import { Effect, Layer, Ref, Schema } from 'effect'
 import type { Prompt } from 'effect/ai'
+import type { AnswerDraft } from '#domain/Chat'
 import { citationMarker } from '#domain/Citations'
 import { LanguageModelError, ToolStepLimitExceeded } from '#domain/Errors'
 import { ScriptedLanguageModel, ScriptedPrompts, type ScriptedTurn } from '../ai/ScriptedLanguageModel.ts'
@@ -41,6 +42,15 @@ const decodePagesRead = Schema.decodeUnknownSync(
 )
 
 const ask = (message: string) => ChatAgent.use((agent) => agent.answer({ message, history: [] }))
+
+const askWatchingProgress = (message: string) =>
+  Effect.gen(function* () {
+    const drafts = yield* Ref.make<ReadonlyArray<AnswerDraft>>([])
+    const answer = yield* ChatAgent.use((agent) =>
+      agent.answer({ message, history: [], onProgress: (draft) => Ref.update(drafts, (all) => [...all, draft]) }),
+    )
+    return { answer, drafts: yield* Ref.get(drafts) }
+  })
 
 describe('ChatAgent', () => {
   it.effect('lists documents with page counts and marks superseded revisions', () =>
@@ -175,5 +185,49 @@ describe('ChatAgent', () => {
       assert.instanceOf(error, LanguageModelError)
       assert.include(error.message, 'Script has no turn 1')
     }).pipe(Effect.provide(testLayer([]))),
+  )
+
+  it.effect('reports what it searches and reads, then the answer as it is written, with its chips', () =>
+    Effect.gen(function* () {
+      const { answer, drafts } = yield* askWatchingProgress('Hur rapporteras kravet?')
+      const activities = [...new Set(drafts.map((d) => d.activity))]
+      assert.deepStrictEqual(activities, [
+        'Searching for “sysselsättningskrav”',
+        'Reading 13.7 Sysselsättningskrav.pdf, pages 1–2',
+        null,
+      ])
+      const written = drafts.filter((d) => d.activity === null)
+      assert.isAbove(written.length, 3)
+      for (const draft of written) assert.notInclude(draft.text, '[[')
+      assert.deepStrictEqual(written.at(-1), { ...answer, activity: null })
+      assert.deepStrictEqual(written.at(-1)?.citations, [
+        { n: 1, documentId: 'doc-1', filename: '13.7 Sysselsättningskrav.pdf', page: 2 },
+      ])
+    }).pipe(
+      Effect.provide(
+        testLayer([
+          { toolCalls: [{ name: 'search_documents', params: { query: 'sysselsättningskrav' } }] },
+          { toolCalls: [{ name: 'read_pages', params: { document_id: 'doc-1', first_page: 1, last_page: 2 } }] },
+          { text: `Rapportering sker kvartalsvis ${citationMarker('doc-1', 2)}.` },
+        ]),
+      ),
+    ),
+  )
+
+  it.effect('takes back text written before a tool call, so only the answer itself is shown', () =>
+    Effect.gen(function* () {
+      const { answer, drafts } = yield* askWatchingProgress('Vad gäller?')
+      const afterSearch = drafts.slice(drafts.findIndex((d) => d.activity !== null))
+      assert.deepInclude(afterSearch[0], { text: '', activity: 'Searching for “krav”' })
+      assert.notInclude(drafts.at(-1)?.text ?? '', 'Jag söker')
+      assert.strictEqual(answer.text, 'Heltidstjänst krävs.')
+    }).pipe(
+      Effect.provide(
+        testLayer([
+          { text: 'Jag söker först. ', toolCalls: [{ name: 'search_documents', params: { query: 'krav' } }] },
+          { text: 'Heltidstjänst krävs.' },
+        ]),
+      ),
+    ),
   )
 })

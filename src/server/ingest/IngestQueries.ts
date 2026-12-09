@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import type { IngestFileStatus, IngestProgress } from '#domain/Document'
 import { internal } from '../../../convex/_generated/api.js'
 import type { Id } from '../../../convex/_generated/dataModel.js'
+import { deleteDrafts } from '../chat/ThreadQueries.ts'
 import { MutationCtx, QueryCtx } from '../convex/ConvexCtx.ts'
 import { currentJob, DELETE_BATCH, deleteDocumentBatch } from '../documents/DocumentQueries.ts'
 
@@ -109,7 +110,10 @@ export const cleanupStaleBatch: Effect.Effect<boolean, never, MutationCtx> = Eff
         .take(DELETE_BATCH),
     )
     yield* Effect.forEach(messages, (m) => Effect.promise(() => ctx.db.delete(m._id)), { discard: true })
-    if (messages.length === 0) yield* Effect.promise(() => ctx.db.delete(thread._id))
+    if (messages.length === 0) {
+      yield* deleteDrafts(ctx, thread._id)
+      yield* Effect.promise(() => ctx.db.delete(thread._id))
+    }
     return true
   }
 

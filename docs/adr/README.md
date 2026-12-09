@@ -46,19 +46,20 @@ What gets easier, what gets harder, and what enforces the decision (a test, a li
 
 ## Index
 
-| ADR                                           | Decision                                                           | Status   |
-| --------------------------------------------- | ------------------------------------------------------------------ | -------- |
-| [0001](0001-no-comments-in-code.md)           | No comments in code; decisions and invariants live in docs         | Accepted |
-| [0002](0002-effect-for-all-logic.md)          | Effect 4 for all logic, on server and browser, pinned              | Accepted |
-| [0003](0003-thin-convex-endpoints.md)         | Convex as the backend, with thin endpoints over Effect programs    | Accepted |
-| [0004](0004-typed-errors-across-boundary.md)  | Typed errors travel from Convex to the browser                     | Accepted |
-| [0005](0005-job-scoped-data.md)               | All ingested data is scoped to an ingest job; the newest job wins  | Accepted |
-| [0006](0006-server-side-ingestion.md)         | Server-side ingestion, one action per file, with write retries     | Accepted |
-| [0007](0007-page-bounded-chunks.md)           | Extract per page and never let a chunk cross a page                | Accepted |
-| [0008](0008-hybrid-retrieval-rrf.md)          | Hybrid retrieval fused with reciprocal rank fusion                 | Accepted |
-| [0009](0009-tool-agent-verified-citations.md) | A tool-using agent whose citations are verified against its reads  | Accepted |
-| [0010](0010-revisions-from-filenames.md)      | Revision metadata from filenames; flag superseded, don't hide them | Accepted |
-| [0011](0011-effect-ui-browser.md)             | Effect UI in the browser: pure update/view, I/O in Commands        | Accepted |
-| [0012](0012-conversations-without-sign-in.md) | Threads on the server, each browser remembers its own              | Accepted |
-| [0013](0013-golden-question-evals.md)         | Hand-checked golden questions with deterministic scoring           | Accepted |
-| [0014](0014-mechanical-guardrails.md)         | Conventions are enforced by `npm run check`, not by review         | Accepted |
+| ADR                                              | Decision                                                           | Status   |
+| ------------------------------------------------ | ------------------------------------------------------------------ | -------- |
+| [0001](0001-no-comments-in-code.md)              | No comments in code; decisions and invariants live in docs         | Accepted |
+| [0002](0002-effect-for-all-logic.md)             | Effect 4 for all logic, on server and browser, pinned              | Accepted |
+| [0003](0003-thin-convex-endpoints.md)            | Convex as the backend, with thin endpoints over Effect programs    | Accepted |
+| [0004](0004-typed-errors-across-boundary.md)     | Typed errors travel from Convex to the browser                     | Accepted |
+| [0005](0005-job-scoped-data.md)                  | All ingested data is scoped to an ingest job; the newest job wins  | Accepted |
+| [0006](0006-server-side-ingestion.md)            | Server-side ingestion, one action per file, with write retries     | Accepted |
+| [0007](0007-page-bounded-chunks.md)              | Extract per page and never let a chunk cross a page                | Accepted |
+| [0008](0008-hybrid-retrieval-rrf.md)             | Hybrid retrieval fused with reciprocal rank fusion                 | Accepted |
+| [0009](0009-tool-agent-verified-citations.md)    | A tool-using agent whose citations are verified against its reads  | Accepted |
+| [0010](0010-revisions-from-filenames.md)         | Revision metadata from filenames; flag superseded, don't hide them | Accepted |
+| [0011](0011-effect-ui-browser.md)                | Effect UI in the browser: pure update/view, I/O in Commands        | Accepted |
+| [0012](0012-conversations-without-sign-in.md)    | Threads on the server, each browser remembers its own              | Accepted |
+| [0013](0013-golden-question-evals.md)            | Hand-checked golden questions with deterministic scoring           | Accepted |
+| [0014](0014-mechanical-guardrails.md)            | Conventions are enforced by `npm run check`, not by review         | Accepted |
+| [0015](0015-streaming-answers-through-drafts.md) | Stream answers through a draft row the thread query carries        | Accepted |

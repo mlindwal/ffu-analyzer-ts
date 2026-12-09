@@ -3,11 +3,12 @@ import { Effect } from 'effect'
 import { Component } from 'effect/ui'
 import { Story } from 'effect/ui/testing'
 import { HistoryChange, type SavedConversations } from '#domain/SavedConversations'
-import { AskQuestion, ChatPanelNoDeps, RecordHistory } from './ChatPanel.ts'
+import { AskQuestion, ChatPanelNoDeps, RecordHistory, StartThread } from './ChatPanel.ts'
 import { ChatPanelMessage } from './ChatPanelMessage.ts'
 import { SUGGESTED_QUESTIONS, THINKING_PHRASES } from './ChatView.ts'
 
 const turn = (id: string, role: 'user' | 'assistant', content: string) => ({ id, role, content, citations: [] })
+const threadOf = (messages: ReadonlyArray<ReturnType<typeof turn>>) => ({ messages, draft: null })
 const progress = (jobId: string) => ({ jobId, total: 1, files: [] })
 const saved: SavedConversations = {
   jobId: 'job-1',
@@ -38,7 +39,12 @@ describe('ChatPanel', () => {
       const s = yield* makeWithoutProject()
       s.send(ChatPanelMessage.UpdatedDraft({ draft: '  Vad är sista anbudsdag? ' }))
         .send(ChatPanelMessage.SubmittedQuestion())
-        .expectExact(AskQuestion.make({ threadId: null, message: 'Vad är sista anbudsdag?' }))
+        .expectExact(StartThread.make({ question: 'Vad är sista anbudsdag?' }))
+        .resolve(
+          StartThread,
+          ChatPanelMessage.StartedThread({ threadId: 'thread-1', question: 'Vad är sista anbudsdag?' }),
+        )
+        .expectExact(AskQuestion.make({ threadId: 'thread-1', message: 'Vad är sista anbudsdag?' }))
       assert.strictEqual(s.model.draft, '')
       assert.strictEqual(s.model.asking, 'Vad är sista anbudsdag?')
 
@@ -47,10 +53,10 @@ describe('ChatPanel', () => {
       assert.strictEqual(s.model.asking, 'Vad är sista anbudsdag?')
       assert.isTrue(s.model.answered)
 
-      s.loaded('messages', [turn('m1', 'user', 'Vad är sista anbudsdag?')])
+      s.loaded('thread', threadOf([turn('m1', 'user', 'Vad är sista anbudsdag?')]))
       assert.strictEqual(s.model.asking, 'Vad är sista anbudsdag?')
       const first = [turn('m1', 'user', 'Vad är sista anbudsdag?'), turn('m2', 'assistant', '2025-06-10.')]
-      s.loaded('messages', first)
+      s.loaded('thread', threadOf(first))
       assert.deepStrictEqual(s.model, {
         draft: '',
         threadId: 'thread-1',
@@ -66,7 +72,10 @@ describe('ChatPanel', () => {
       s.send(ChatPanelMessage.UpdatedDraft({ draft: 'Och vitet?' }))
         .send(ChatPanelMessage.SubmittedQuestion())
         .expectExact(AskQuestion.make({ threadId: 'thread-1', message: 'Och vitet?' }))
-        .loaded('messages', [...first, turn('m3', 'user', 'Och vitet?'), turn('m4', 'assistant', '1 % per vecka.')])
+        .loaded(
+          'thread',
+          threadOf([...first, turn('m3', 'user', 'Och vitet?'), turn('m4', 'assistant', '1 % per vecka.')]),
+        )
       assert.strictEqual(s.model.asking, 'Och vitet?')
       s.resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
       assert.strictEqual(s.model.asking, null)
@@ -89,7 +98,7 @@ describe('ChatPanel', () => {
   it.effect('puts a failed question back and leaves a replaced thread', () =>
     Effect.gen(function* () {
       const s = yield* makeWithoutProject()
-      s.given((model) => ({ ...model, threadId: 'thread-1', draft: 'Hej' }), { messages: [] })
+      s.given((model) => ({ ...model, threadId: 'thread-1', draft: 'Hej' }), { thread: threadOf([]) })
         .send(ChatPanelMessage.SubmittedQuestion())
         .resolve(
           AskQuestion,
@@ -112,7 +121,7 @@ describe('ChatPanel', () => {
   it.effect('starts over on New conversation', () =>
     Effect.gen(function* () {
       const s = yield* makeWithoutProject()
-      s.given((model) => ({ ...model, threadId: 'thread-1', error: 'old' }), { messages: [] }).send(
+      s.given((model) => ({ ...model, threadId: 'thread-1', error: 'old' }), { thread: threadOf([]) }).send(
         ChatPanelMessage.ClickedNewConversation(),
       )
       assert.deepStrictEqual(s.model, {
@@ -136,7 +145,13 @@ describe('ChatPanel', () => {
 
       s.send(ChatPanelMessage.UpdatedDraft({ draft: 'Vad gäller för vite?' }))
         .send(ChatPanelMessage.SubmittedQuestion())
-        .expectExact(AskQuestion.make({ threadId: null, message: 'Vad gäller för vite?' }))
+        .expectExact(StartThread.make({ question: 'Vad gäller för vite?' }))
+        .resolve(
+          StartThread,
+          ChatPanelMessage.StartedThread({ threadId: 'thread-1', question: 'Vad gäller för vite?' }),
+        )
+        .expectExact(AskQuestion.make({ threadId: 'thread-1', message: 'Vad gäller för vite?' }))
+        .loaded('thread', threadOf([turn('m1', 'user', 'Vad gäller för vite?')]))
       assert.deepStrictEqual(s.subscriptions, ['thinking'])
       s.subscription('thinking', ChatPanelMessage.TickedThinking()).subscription(
         'thinking',
@@ -147,8 +162,22 @@ describe('ChatPanel', () => {
 
       s.resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
       assert.deepStrictEqual(s.subscriptions, ['thinking'])
-      s.loaded('messages', [turn('m1', 'user', 'Vad gäller för vite?'), turn('m2', 'assistant', '1 %.')])
+      s.loaded('thread', threadOf([turn('m1', 'user', 'Vad gäller för vite?'), turn('m2', 'assistant', '1 %.')]))
       assert.deepStrictEqual(s.subscriptions, [])
+    }),
+  )
+
+  it.effect('gives the question back when no thread can be started', () =>
+    Effect.gen(function* () {
+      const s = yield* makeWithoutProject()
+      s.send(ChatPanelMessage.UpdatedDraft({ draft: 'Vad gäller?' }))
+        .send(ChatPanelMessage.SubmittedQuestion())
+        .resolve(
+          StartThread,
+          ChatPanelMessage.FailedAsk({ question: 'Vad gäller?', reason: 'No documents yet', threadGone: false }),
+        )
+        .expectNone()
+      assert.deepInclude(s.model, { draft: 'Vad gäller?', asking: null, threadId: null, error: 'No documents yet' })
     }),
   )
 
@@ -156,9 +185,14 @@ describe('ChatPanel', () => {
     Effect.gen(function* () {
       const s = yield* makeWithoutProject()
       s.send(ChatPanelMessage.ClickedSuggestion({ question: SUGGESTED_QUESTIONS[0] }))
-        .expectExact(AskQuestion.make({ threadId: null, message: SUGGESTED_QUESTIONS[0] }))
+        .expectExact(StartThread.make({ question: SUGGESTED_QUESTIONS[0] }))
+        .resolve(
+          StartThread,
+          ChatPanelMessage.StartedThread({ threadId: 'thread-1', question: SUGGESTED_QUESTIONS[0] }),
+        )
+        .expectExact(AskQuestion.make({ threadId: 'thread-1', message: SUGGESTED_QUESTIONS[0] }))
         .resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-1' }))
-        .loaded('messages', [])
+        .loaded('thread', threadOf([]))
     }),
   )
 
@@ -166,7 +200,7 @@ describe('ChatPanel', () => {
     Effect.gen(function* () {
       const s = yield* makeForProject(saved)
       assert.strictEqual(s.model.threadId, 'thread-2')
-      s.loaded('messages', [])
+      s.loaded('thread', threadOf([]))
     }),
   )
 
@@ -175,8 +209,12 @@ describe('ChatPanel', () => {
       const s = yield* makeForProject(null)
       assert.strictEqual(s.model.threadId, null)
       s.send(ChatPanelMessage.ClickedSuggestion({ question: SUGGESTED_QUESTIONS[1] }))
-        .resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-9' }))
+        .resolve(
+          StartThread,
+          ChatPanelMessage.StartedThread({ threadId: 'thread-9', question: SUGGESTED_QUESTIONS[1] }),
+        )
         .expectExact(
+          AskQuestion.make({ threadId: 'thread-9', message: SUGGESTED_QUESTIONS[1] }),
           RecordHistory.make({
             change: HistoryChange.cases.Started.make({
               jobId: 'job-1',
@@ -186,7 +224,8 @@ describe('ChatPanel', () => {
           }),
         )
         .resolve(RecordHistory, Component.noop)
-        .loaded('messages', [turn('m1', 'user', SUGGESTED_QUESTIONS[1]), turn('m2', 'assistant', '1 %.')])
+        .resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-9' }))
+        .loaded('thread', threadOf([turn('m1', 'user', SUGGESTED_QUESTIONS[1]), turn('m2', 'assistant', '1 %.')]))
         .send(ChatPanelMessage.UpdatedDraft({ draft: 'Och bonus?' }))
         .send(ChatPanelMessage.SubmittedQuestion())
         .resolve(AskQuestion, ChatPanelMessage.SucceededAsk({ threadId: 'thread-9' }))
@@ -197,7 +236,7 @@ describe('ChatPanel', () => {
   it.effect('switches to an earlier conversation, and back to a fresh one', () =>
     Effect.gen(function* () {
       const s = yield* makeForProject(saved)
-      s.loaded('messages', []).send(ChatPanelMessage.ToggledHistory())
+      s.loaded('thread', threadOf([])).send(ChatPanelMessage.ToggledHistory())
       assert.isTrue(s.model.historyOpen)
 
       s.send(ChatPanelMessage.ClickedSavedConversation({ threadId: 'thread-1' }))
@@ -205,7 +244,7 @@ describe('ChatPanel', () => {
           RecordHistory.make({ change: HistoryChange.cases.Selected.make({ jobId: 'job-1', threadId: 'thread-1' }) }),
         )
         .resolve(RecordHistory, Component.noop)
-        .loaded('messages', [])
+        .loaded('thread', threadOf([]))
       assert.strictEqual(s.model.threadId, 'thread-1')
       assert.isFalse(s.model.historyOpen)
 
@@ -221,7 +260,7 @@ describe('ChatPanel', () => {
   it.effect('leaves the open conversation and clears the history when the project is replaced', () =>
     Effect.gen(function* () {
       const s = yield* makeForProject(saved)
-      s.loaded('messages', [])
+      s.loaded('thread', threadOf([]))
         .loaded('project', progress('job-2'))
         .expectExact(RecordHistory.make({ change: HistoryChange.cases.ProjectChanged.make({ jobId: 'job-2' }) }))
         .resolve(RecordHistory, Component.noop)

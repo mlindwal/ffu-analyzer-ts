@@ -17,3 +17,16 @@ export const ChatMessage = Schema.Struct({
   citations: Schema.Array(Citation),
 })
 export type ChatMessage = typeof ChatMessage.Type
+
+export const AnswerDraft = Schema.Struct({
+  text: Schema.String,
+  activity: Schema.NullOr(Schema.String),
+  citations: Schema.Array(Citation),
+})
+export type AnswerDraft = typeof AnswerDraft.Type
+
+export const ThreadView = Schema.Struct({
+  messages: Schema.Array(ChatMessage),
+  draft: Schema.NullOr(AnswerDraft),
+})
+export type ThreadView = typeof ThreadView.Type

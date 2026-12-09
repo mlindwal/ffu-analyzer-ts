@@ -476,7 +476,7 @@ The layout and the state shared between panels: which page the viewer shows and 
   of sidebar and viewer is on top.
 - Whatever is out of view or covered is `inert`, so it also leaves the tab order.
 
-- `MainTabs`: Overview and Conversation over the main area, both kept mounted, so a conversation keeps its state
+- `MainTabs`: Overview (the default) and Conversation over the main area, both kept mounted, so a conversation keeps its state
   while the overview is shown.
 
 ### `src/web/overview/components/OverviewPanel.ts`
@@ -531,6 +531,9 @@ project and status, document list, chat, answers, PDF viewer.
   streams, with a caret after its last block. The stored answer replaces the streamed text without animating, since
   it is the same text. Loading phrases shine; reduced motion turns the motion off.
 - Long filenames and URLs wrap instead of widening the chat; turns keep their full height and the list scrolls.
+- The overview lays out by its own width (container `overview`), not the viewport's: its two sections sit side by
+  side from 880px, so opening a document returns it to one column; below 440px labels and dates stack above their
+  values.
 
 ## Evals and scripts
 

@@ -91,7 +91,7 @@ export const App = Html.component({
   }),
   message: AppMessage,
 }).make({
-  init: () => ({ viewing: null, closing: false, narrow: false, sidebarOpen: null, tab: 'conversation' as const }),
+  init: () => ({ viewing: null, closing: false, narrow: false, sidebarOpen: null, tab: 'overview' as const }),
   update: {
     OpenedSource: ($, { source }) =>
       $.evolve({

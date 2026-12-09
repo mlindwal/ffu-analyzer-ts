@@ -1637,3 +1637,169 @@ details.items > summary {
     justify-self: end;
   }
 }
+
+.revision-changes {
+  border: 1px solid #fedf89;
+  border-radius: var(--radius-sm);
+  background: #fffcf5;
+}
+
+.revision-changes[open] {
+  background: var(--surface);
+}
+
+.revision-notice {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px 10px 36px;
+  cursor: pointer;
+  list-style: none;
+  position: relative;
+}
+
+.revision-notice::-webkit-details-marker {
+  display: none;
+}
+
+.revision-notice::before {
+  content: "⚠";
+  position: absolute;
+  top: 9px;
+  left: 14px;
+  color: #b54708;
+}
+
+.revision-notice::after {
+  content: "Show changes";
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.revision-changes[open] > .revision-notice::after {
+  content: "Hide changes";
+}
+
+.revision-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.revision-issues {
+  color: #93370d;
+  font-size: 12px;
+}
+
+.revision-changes > .code-changes {
+  padding: 0 14px 14px;
+}
+
+.revision-unchanged {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.code-changes,
+.item-changes {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.code-changes {
+  gap: 12px;
+}
+
+.code-change {
+  display: grid;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.code-change-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.code-heading {
+  font-weight: 600;
+}
+
+.code-total {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.item-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid var(--border-strong);
+  font-size: 12px;
+}
+
+.item-change.added {
+  border-left-color: #12b76a;
+}
+
+.item-change.removed {
+  border-left-color: var(--error);
+}
+
+.item-change.removed .item-text {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.change-pages {
+  display: flex;
+  gap: 4px;
+}
+
+.change-flag {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fff4e5;
+  color: #93370d;
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.revision-link {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+@container quantities (max-width: 560px) {
+  .code-change-head,
+  .item-change {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .code-change-head .item-code {
+    grid-column: 1;
+  }
+
+  .code-heading {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .change-pages {
+    grid-column: 1 / -1;
+    justify-content: end;
+  }
+}

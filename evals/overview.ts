@@ -1,5 +1,6 @@
 import type { OverviewView, Source } from '#domain/Overview'
 import type { QuantityItem } from '#domain/Quantities'
+import type { ItemChange, RevisionChanges } from '#domain/QuantityChanges'
 
 export interface OverviewCase {
   readonly id: string
@@ -36,6 +37,41 @@ const firstSource = (items: ReadonlyArray<QuantityItem>): Source | null => {
     ? null
     : { documentId: first.documentId, filename: first.filename, page: first.page, quote: '' }
 }
+
+const revisionsOf = (view: OverviewView, file: string) =>
+  (view.quantities.facts?.revisions ?? []).filter((changes) => changes.current.filename.startsWith(file))
+
+const sideText = (change: ItemChange, side: 'before' | 'after') => `${change[side]?.quantity ?? '—'}`
+
+const changeText = (change: ItemChange) =>
+  `${change.text} ${sideText(change, 'before')} → ${sideText(change, 'after')} ${change.unit}${change.unitAssumed ? ' (unit assumed)' : ''}`
+
+const changeSource = (changes: RevisionChanges, change: ItemChange): Source => {
+  const [document, side] = change.after === null ? [changes.previous, change.before] : [changes.current, change.after]
+  return { documentId: document.documentId, filename: document.filename, page: side?.page ?? 0, quote: '' }
+}
+
+const revisionCount = (file: string) => (view: OverviewView) =>
+  revisionsOf(view, file).flatMap((changes) => {
+    const [code] = changes.codes
+    const [first] = code?.items ?? []
+    const count = changes.codes.reduce((total, c) => total + c.items.length, 0)
+    return first === undefined
+      ? []
+      : [{ text: `${count} changes in ${changes.codes.length} codes`, source: changeSource(changes, first) }]
+  })
+
+const codeChanges = (file: string, code: string) => (view: OverviewView) =>
+  revisionsOf(view, file).flatMap((changes) =>
+    changes.codes
+      .filter((c) => c.code === code)
+      .flatMap((c) =>
+        c.items.map((change) => ({
+          text: `${c.items.some((i) => !i.marked) ? 'unmarked: ' : ''}${changeText(change)}`,
+          source: changeSource(changes, change),
+        })),
+      ),
+  )
 
 const materialSum = (file: string, name: RegExp, unit: string) => (view: OverviewView) => {
   const matching = disciplinesOf(view, file).flatMap((discipline) =>
@@ -179,6 +215,46 @@ export const overviewCases: ReadonlyArray<OverviewCase> = [
     fact: /: \d+(\.\d+)? ton$/,
     file: MARK,
     pages: [],
+  },
+  {
+    id: 'rev-a-count',
+    section: 'quantities',
+    candidates: revisionCount(MARK),
+    fact: /^20 changes in 11 codes$/,
+    file: MARK,
+    pages: [],
+  },
+  {
+    id: 'rev-a-surround-fill',
+    section: 'quantities',
+    candidates: codeChanges(MARK, 'CEC.3111'),
+    fact: /^Fall A 21000 → 24900 m3$/,
+    file: MARK,
+    pages: [52],
+  },
+  {
+    id: 'rev-a-unit-missing',
+    section: 'quantities',
+    candidates: codeChanges(MARK, 'CEB.11222'),
+    fact: /^Fall A 8224 → 18924 m3 \(unit assumed\)$/,
+    file: MARK,
+    pages: [47],
+  },
+  {
+    id: 'rev-a-unmarked-split',
+    section: 'quantities',
+    candidates: codeChanges(MARK, 'DCK.252'),
+    fact: /^unmarked: .*Fall A — → 2000 m3$/,
+    file: MARK,
+    pages: [71],
+  },
+  {
+    id: 'rev-a-fence-removed',
+    section: 'quantities',
+    candidates: codeChanges(MARK, 'BCB.414'),
+    fact: /^Byggstaket.* 1250 → — m$/,
+    file: MARK,
+    pages: [16],
   },
 ]
 

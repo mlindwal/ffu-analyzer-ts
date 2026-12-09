@@ -34,6 +34,7 @@ export interface SourcePages {
   readonly document: DocumentSummary
   readonly first: number
   readonly last: number
+  readonly previous: DocumentSummary | null
 }
 
 const READ_IN_FULL: Record<OverviewSection, ReadonlyArray<DocumentRole>> = {
@@ -41,6 +42,27 @@ const READ_IN_FULL: Record<OverviewSection, ReadonlyArray<DocumentRole>> = {
   timeline: ['administrative', 'changeMemo'],
   quantities: ['quantities'],
 }
+
+const COMPARES_REVISIONS: Record<OverviewSection, boolean> = {
+  project: false,
+  timeline: false,
+  quantities: true,
+}
+
+export const previousRevision = (
+  document: DocumentSummary,
+  documents: ReadonlyArray<DocumentSummary>,
+): DocumentSummary | null =>
+  documents
+    .filter(
+      (other) =>
+        !other.isLatest &&
+        other.pageCount > 0 &&
+        other.code !== null &&
+        other.code === document.code &&
+        other.kind === document.kind,
+    )
+    .sort((a, b) => (b.revisedOn ?? '').localeCompare(a.revisedOn ?? ''))[0] ?? null
 
 const FIRST_PAGE_OF_OTHERS: Record<OverviewSection, boolean> = {
   project: true,
@@ -56,7 +78,8 @@ export const sectionSources = (
     .filter((document) => document.isLatest && document.pageCount > 0)
     .flatMap((document): Array<SourcePages> => {
       if (READ_IN_FULL[section].includes(documentRole(document))) {
-        return [{ document, first: 1, last: document.pageCount }]
+        const previous = COMPARES_REVISIONS[section] ? previousRevision(document, documents) : null
+        return [{ document, first: 1, last: document.pageCount, previous }]
       }
-      return FIRST_PAGE_OF_OTHERS[section] ? [{ document, first: 1, last: 1 }] : []
+      return FIRST_PAGE_OF_OTHERS[section] ? [{ document, first: 1, last: 1, previous: null }] : []
     })

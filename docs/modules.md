@@ -92,7 +92,8 @@ What each document is for, from its parsed filename ([ADR 0016](adr/0016-project
   depend on a numbering scheme); any other numbered document is an appendix.
 - `sectionSources`: the page ranges an overview section reads. Only current documents with pages; the AF and change
   memos in full for both sections, the first page of every other document for the project section; the quantity
-  lists in full for the quantities.
+  lists in full for the quantities, each with its `previousRevision` (the newest superseded document with the same
+  code) to compare against.
 
 ### `src/domain/QuantityItems.ts`
 
@@ -104,6 +105,18 @@ The parser for quantity lists ([ADR 0017](adr/0017-quantities-parsed-grouped-by-
 - Discipline headings are a single chapter letter with an uppercase title, on its line or the next; titles that wrap
   are joined, and a line ending in a hyphen or comma always continues.
 - `parseAmount` reads space-grouped thousands and decimal commas.
+- Revisions ([ADR 0018](adr/0018-quantity-revisions-diffed-by-code.md)): `revisionLetter` reads the letter from the
+  page header (`2025-02-13 A`); marks up to it are stripped from line starts, except on discipline headings, and the
+  codes whose block carries the current mark are `markedCodes`. A marked line with an amount and no unit is a
+  `UnitlessLine`. Text that is only a code reference (prose wrapped onto a quantity line) is dropped.
+
+### `src/domain/QuantityChanges.ts`
+
+`diffRevisions` compares two parsed revisions ([ADR 0018](adr/0018-quantity-revisions-diffed-by-code.md)). Items pair
+by code, text (whitespace-normalised) and unit, in order within a key; unpaired ones are added or removed. A
+`UnitlessLine` takes the unit of the same item, else of its code, in the previous revision (`unitAssumed`). Each
+changed code totals all its items per unit in both revisions. `marked` is whether the code carries the revision's
+mark; `unmarkedChanges` counts the rest (zero when the revision has no letter, as nothing could be marked).
 
 ### `src/domain/Quantities.ts`
 
@@ -295,7 +308,8 @@ and page number, which the model must cite). The rules the reading sections shar
 ### `src/server/overview/QuantityOverview.ts`
 
 `quantityOverview` parses each quantity list, groups disciplines, and asks for each discipline's materials,
-`GROUPING_CONCURRENCY` at a time. Any failed call fails the section.
+`GROUPING_CONCURRENCY` at a time. Any failed call fails the section. A list read with its previous revision also gets
+its `RevisionChanges`, computed without a model. Quantities stored before revisions existed decode with none.
 
 ### `src/server/overview/Overview.ts`
 
@@ -513,7 +527,8 @@ The layout and the state shared between panels: which page the viewer shows and 
 The overview tab: one card per section with its status, a regenerate button, and the facts. A project without an
 overview gets one Generate button. `GenerateOverview` calls `overview:generate`. Source chips emit `OpenedSource`,
 which `src/web/App.ts` maps to the viewer. The quantities card is only a summary (`quantitiesSummary` in
-`QuantitiesSummary.ts`): each discipline with its counts, linking to the Quantities tab (`OpenedQuantities`).
+`QuantitiesSummary.ts`): each discipline with its counts, linking to the Quantities tab (`OpenedQuantities`), and
+what the latest revision changed, linking to those changes.
 
 ### `src/web/overview/components/OverviewView.ts`
 
@@ -537,14 +552,26 @@ longer, so the left is never the shorter. Each card keeps its index: on a narrow
 (`display: contents`) and the cards' CSS order, which the view sets from that index, restores reading order. CSS columns could not do this: cards may
 not break, and they filled the right column 1100px past the left.
 
-### `src/web/quantities/ScrollToDiscipline.ts`
+### `src/web/quantities/ScrollToAnchor.ts`
 
-`ScrollToDiscipline` scrolls the panel to the discipline in `DisciplineFocus` when mounted and whenever the focus
+`ScrollToAnchor` scrolls the panel to the element whose `ANCHOR_ATTRIBUTE` is the key in `AnchorFocus` (a discipline,
+or a document's revision changes), opening it if it is a closed details element when mounted and whenever the focus
 changes. It waits a tick so the tab's content is laid out first.
+
+### `src/web/quantities/components/RevisionChangesView.ts`
+
+`revisionChangesView`: what the revision changed, at the top of its document (anchor `revisionAnchor`), as a warning
+notice that starts closed: one line of counts (`changesSummary`, shared with the overview's link) and what to check
+(`toCheck`: codes changed without a mark, lines without a unit). Open, it lists the changed codes with their totals
+("Total unchanged" when every unit kept its amount), each change with chips to the previous and the current revision.
+
+### `src/web/quantities/formatQuantity.ts`
+
+Swedish number format with English unit labels (`unitLabel`: pcs, m², m³…).
 
 ### `src/web/quantities/components/QuantitiesView.ts`
 
-Disciplines under their document, each with its materials (`formatQuantity` in Swedish number format, with English
+Disciplines under their document, each with its materials (in Swedish number format, with English
 unit labels) and, in a `details`, the items behind a material, each with its page. Items in no material are listed
 apart (`other-items`). `estimatedHeight` guesses a card's height from its materials for `balanceColumns`; the
 items are folded away, so materials decide it.
@@ -620,7 +647,9 @@ job replaced the documents during the run. The full report goes to `evals/result
 Golden overview facts: for each, where to look in the `OverviewView` (`candidates`), a pattern the value must match,
 and the file and pages the source must cite. `scoreOverview` passes a case when one candidate matches both.
 Quantity cases count parsed items per document (`itemCount`), or add up one unit over every material whose name
-matches (`materialSum`), since the model may split a material by product.
+matches (`materialSum`), since the model may split a material by product. Revision cases read the stored diff
+(`revisionCount`, `codeChanges`): a change matches as `text before → after unit`, prefixed `unmarked:` when its code
+carries no mark.
 
 ### `scripts/eval-overview.ts`
 

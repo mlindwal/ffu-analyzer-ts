@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
-import { parseAmount, parseQuantityPages } from './QuantityItems.ts'
+import { parseAmount, parseQuantityPages, revisionLetter } from './QuantityItems.ts'
 
 const page = (n: number, ...lines: ReadonlyArray<string>) => ({ page: n, text: lines.join('\n') })
 
@@ -105,5 +105,79 @@ describe('parseQuantityPages', () => {
       items.map((i) => [i.code, i.heading]),
       [['DCB.212', 'Förstärkningslager kategori B']],
     )
+  })
+
+  const revisionA = (n: number, ...lines: ReadonlyArray<string>) =>
+    page(n, 'DATUM BET. SIDA', '2025-02-13 A', 'HL 20000520 2025-05-13', 'KOD TEXT ENHET MÄNGD À-PRIS BELOPP', ...lines)
+
+  it('reads the revision letter from the page header; the first edition has none', () => {
+    assert.strictEqual(revisionLetter([revisionA(1)]), 'A')
+    assert.strictEqual(revisionLetter([page(1, 'DATUM BET. SIDA', '2025-02-13', 'HL 20000520')]), null)
+  })
+
+  it('strips revision marks from lines, notes the codes they mark, and leaves discipline letters alone', () => {
+    const parsed = parseQuantityPages([
+      revisionA(
+        52,
+        'C TERRASSERING, PÅLNING, MARKFÖRSTÄRKNING, LAGER I MARK M M',
+        'CEC.3111 Kringfyllning för va-ledning',
+        'A Fall A m3 24900',
+        'A Fall B m3 1210',
+        'DCK.252 Erosionsskydd av jord- och krossmaterial i vatten',
+        'Avser ER3 utförs med F-lager 0-90 tjocklek 200mm Fall A m3 2000',
+      ),
+    ])
+    assert.deepStrictEqual(
+      parsed.items.map((item) => `${item.code} ${item.text} ${item.quantity}`),
+      [
+        'CEC.3111 Fall A 24900',
+        'CEC.3111 Fall B 1210',
+        'DCK.252 Avser ER3 utförs med F-lager 0-90 tjocklek 200mm Fall A 2000',
+      ],
+    )
+    assert.deepStrictEqual(parsed.markedCodes, ['CEC.3111'])
+    assert.deepStrictEqual(
+      parsed.disciplines.map((d) => d.letter),
+      ['C'],
+    )
+  })
+
+  it('counts a mark on prose for the code it stands under, and drops a code reference wrapped onto a quantity line', () => {
+    const parsed = parseQuantityPages([
+      revisionA(
+        23,
+        'BFD.12 Stubbrytning inom område för väg, plan o d',
+        'A Mängd och ersättning ingår i konto BFB.1 I konto ingår mängd och ersättning för',
+        'BFD.13 st 5000',
+      ),
+    ])
+    assert.deepStrictEqual(
+      parsed.items.map((item) => [item.code, item.text, item.quantity]),
+      [['BFD.12', '', 5000]],
+    )
+    assert.deepStrictEqual(parsed.markedCodes, ['BFD.12'])
+  })
+
+  it('keeps a marked line that lost its unit apart, and ignores unmarked prose ending in a number', () => {
+    const parsed = parseQuantityPages([
+      revisionA(
+        47,
+        'CEB.11222 Fyllning kategori B med bland- och finkornig jord för väg, plan o d',
+        'I mängd ingår mängd och ersättning för konto CEC.42',
+        'A Fall A 18 924',
+        'CEB.1123 Fyllning kategori C med jord- och krossmaterial för väg, plan o d',
+        '20 000 kbm, 40 000 kbm samt då efterföljande fyllning utförts med intervall om 20 000',
+      ),
+    ])
+    assert.deepStrictEqual(parsed.items, [])
+    assert.deepStrictEqual(parsed.unitless, [
+      {
+        code: 'CEB.11222',
+        heading: 'Fyllning kategori B med bland- och finkornig jord för väg, plan o d',
+        text: 'Fall A',
+        quantity: 18924,
+        page: 47,
+      },
+    ])
   })
 })

@@ -64,4 +64,11 @@ describe('sectionSources', () => {
       ['10.1 - Ej prissatt mängdbeskrivning Mark och VA rev. 2025-05-13.pdf', 1, 127],
     ])
   })
+
+  it('pairs a quantity list with its previous revision, and only for the quantities', () => {
+    const previous = (section: 'project' | 'quantities') =>
+      sectionSources(section, documents).map((source) => source.previous?.filename ?? null)
+    assert.deepStrictEqual(previous('quantities'), ['10.1 - Ej prissatt mängdbeskrivning Mark och VA.pdf'])
+    assert.isTrue(previous('project').every((filename) => filename === null))
+  })
 })

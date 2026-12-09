@@ -71,7 +71,11 @@ The chat agent still reads whole documents (`read_document`); retrieval over `ch
       columns 121, luminaires 185, kerbs 345 m, concrete pipes 7190 m, asphalt). Found on the way: a drawing's
       page text is only labels, so the deposit 13.6 was dropped as unquotable; quotes may now come from the
       filename. Tests caught two parser bugs on real 10.2 lines (a stray R/O column, a heading swallowing the next).
-- [ ] Overview: what revisions and KFU memos changed in the quantities, penalties and requirements
+- [x] Overview: what revisions changed in the quantities (ADR 0018). 10.1 rev. A against the first edition: 20
+      quantities in 11 codes, found by code without a model. Checking the document's own revision marks found a
+      split it did not mark (DCK.252) and a merged line with an empty unit column (CEB.11222, 18 924); the first
+      draft reported that as removed. `npm run eval:overview`: 23/23 (5 new revision cases).
+- [ ] Overview: what revisions changed in the prose, penalties and requirements
 
 Verified on the real FFU: answers cite AF, 13.7 and the KFU memos per page; asked whether 10.1's
 excavation quantities changed, the agent compared old and revised pages and the change memo.

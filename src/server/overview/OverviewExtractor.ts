@@ -2,6 +2,7 @@ import { Context, Effect, Layer } from 'effect'
 import { LanguageModel } from 'effect/ai'
 import { LanguageModelError } from '#domain/Errors'
 import { ProjectFacts, TimelineFacts } from '#domain/Overview'
+import { type Discipline, MaterialGrouping } from '#domain/Quantities'
 
 export interface PromptPage {
   readonly documentId: string
@@ -12,7 +13,7 @@ export interface PromptPage {
 
 const SOURCE_RULES = [
   'Use only the pages below. Each fact has a source: the document id and page number exactly as given in the page tag,',
-  'and a quote of 4 to 25 words copied verbatim from that page that states the fact. A fact you cannot quote does not go in.',
+  'and a quote of 4 to 25 words copied verbatim from that page (or from its file name) that states the fact. A fact you cannot quote does not go in.',
   'Change memos (Ändrings-PM, KFU) amend earlier documents: when a memo changes a fact, use the memo, cite it, and set changedBy',
   'to its name (e.g. "KFU 2"). Use null, or leave a list empty, when the pages do not state something. Never guess.',
   'Write labels and descriptions in English; copy names, places, dates and amounts as written.',
@@ -37,6 +38,26 @@ const TIMELINE_TASK = [
   'for single tasks, invoicing rules and appeal periods.',
 ].join(' ')
 
+const MATERIALS_TASK = [
+  'Below are the items of one discipline of a Swedish bill of quantities (mängdbeskrivning, AMA codes): id, AMA code',
+  'and heading, item text, unit and quantity. First give the discipline a short English name (2 to 4 words) for a',
+  'bidder. Then group the items into the building materials, components and work volumes a contractor prices and',
+  'procures: e.g. excavation, fill and crushed rock by fraction, asphalt by type, kerbs, paving, pipes by material and',
+  'dimension, manholes and wells, lighting columns, cables. Name each group in English (keep product types and',
+  'dimensions as written, e.g. "Concrete pipes D300–D1000"), describe it in one short sentence, and list its item ids.',
+  'An item belongs to at most one group. Leave out items that are not material or volume (inspections, documentation,',
+  'maintenance visits). Only give item ids; never write quantities, they are added up from the items.',
+].join(' ')
+
+const itemsPrompt = (discipline: Discipline) =>
+  [
+    `Discipline: ${discipline.heading} (${discipline.filename})`,
+    ...discipline.items.map(
+      (item) =>
+        `#${item.id} | ${item.code} ${item.heading} | ${item.text || '(no text)'} | ${item.quantity} ${item.unit}`,
+    ),
+  ].join('\n')
+
 export const pagesPrompt = (pages: ReadonlyArray<PromptPage>): string =>
   pages
     .map(
@@ -50,35 +71,38 @@ export class OverviewExtractor extends Context.Service<
   {
     project(pages: ReadonlyArray<PromptPage>): Effect.Effect<ProjectFacts, LanguageModelError>
     timeline(pages: ReadonlyArray<PromptPage>): Effect.Effect<TimelineFacts, LanguageModelError>
+    materials(discipline: Discipline): Effect.Effect<MaterialGrouping, LanguageModelError>
   }
 >()('ffu-analyzer-ts/server/overview/OverviewExtractor') {
   static readonly layer: Layer.Layer<OverviewExtractor, never, LanguageModel.LanguageModel> = Layer.effect(
     OverviewExtractor,
     Effect.gen(function* () {
       const model = yield* LanguageModel.LanguageModel
-      const extract = <S extends typeof ProjectFacts | typeof TimelineFacts>(
+      const generate = <S extends typeof ProjectFacts | typeof TimelineFacts | typeof MaterialGrouping>(
         objectName: string,
-        task: string,
         schema: S,
-        pages: ReadonlyArray<PromptPage>,
+        system: string,
+        user: string,
       ) =>
         model
           .generateObject({
             objectName,
             schema,
             prompt: [
-              { role: 'system', content: `${task}\n\n${SOURCE_RULES}` },
-              { role: 'user', content: pagesPrompt(pages) },
+              { role: 'system', content: system },
+              { role: 'user', content: user },
             ],
           })
           .pipe(
             Effect.map((response) => response.value),
             Effect.mapError((error) => new LanguageModelError({ message: error.message })),
-            Effect.withSpan(`OverviewExtractor.${objectName}`, { attributes: { pages: pages.length } }),
+            Effect.withSpan(`OverviewExtractor.${objectName}`),
           )
       return OverviewExtractor.of({
-        project: (pages) => extract('project', PROJECT_TASK, ProjectFacts, pages),
-        timeline: (pages) => extract('timeline', TIMELINE_TASK, TimelineFacts, pages),
+        project: (pages) => generate('project', ProjectFacts, `${PROJECT_TASK}\n\n${SOURCE_RULES}`, pagesPrompt(pages)),
+        timeline: (pages) =>
+          generate('timeline', TimelineFacts, `${TIMELINE_TASK}\n\n${SOURCE_RULES}`, pagesPrompt(pages)),
+        materials: (discipline) => generate('materials', MaterialGrouping, MATERIALS_TASK, itemsPrompt(discipline)),
       })
     }),
   )

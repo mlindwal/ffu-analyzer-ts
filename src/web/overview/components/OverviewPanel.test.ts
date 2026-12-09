@@ -21,6 +21,19 @@ const milestone = (fields: Pick<Milestone, 'kind' | 'label' | 'date' | 'when'>, 
   source: from,
 })
 
+const MARK = '10.1 - Ej prissatt mängdbeskrivning Mark och VA rev. 2025-05-13.pdf'
+const pipeItem = (id: number, text: string, quantity: number) => ({
+  id,
+  documentId: 'doc-101',
+  filename: MARK,
+  code: 'PBB.421',
+  heading: 'Ledning av betongrör',
+  text,
+  unit: 'm' as const,
+  quantity,
+  page: 95,
+})
+
 const empty = { status: 'missing' as const, error: null, dropped: 0, facts: null }
 
 const generated: OverviewView = {
@@ -55,13 +68,37 @@ const generated: OverviewView = {
       ],
     },
   },
+  quantities: {
+    status: 'done',
+    error: null,
+    dropped: 0,
+    facts: {
+      disciplines: [
+        {
+          key: '10.1-P',
+          heading: 'Apparater, ledningar m m i rörsystem',
+          name: 'Pipes and utilities',
+          filename: MARK,
+          items: [pipeItem(1, 'D150BTG', 680), pipeItem(2, 'D225BTG', 50), pipeItem(3, 'Spolning', 1000)],
+          materials: [
+            {
+              name: 'Concrete pipes',
+              description: 'Laid in trench.',
+              itemIds: [1, 2],
+              totals: [{ unit: 'm', quantity: 730 }],
+            },
+          ],
+        },
+      ],
+    },
+  },
 }
 
 describe('OverviewPanel', () => {
   it.effect('asks for every section when nothing is generated, and for one section on regenerate', () =>
     Effect.gen(function* () {
       const s = yield* Story.make(OverviewPanelNoDeps, {})
-      s.loaded('overview', { jobId: 'job-1', project: empty, timeline: empty })
+      s.loaded('overview', { jobId: 'job-1', project: empty, timeline: empty, quantities: empty })
         .send(OverviewMessage.ClickedGenerate({ sections: [] }))
         .expectExact(GenerateOverview.make({ sections: [] }))
       assert.isTrue(s.model.requesting)
@@ -94,6 +131,21 @@ describe('OverviewPanel', () => {
     }),
   )
 
+  it.effect("shows materials with totals added up from their items, under the document, and opens an item's page", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(OverviewPanelNoDeps, {})
+      s.loaded('overview', generated)
+        .expect(Locator.className('document-name'))
+        .toHaveText('10.1 · Mark och VA')
+        .expect(Locator.className('material-total'))
+        .toHaveText('730 m')
+        .expect(Locator.text('Other items (1)'))
+        .toExist()
+        .click(Locator.inside(Locator.className('other-items'), HtmlLocator.role('button', { name: /at page 95/ })))
+        .emitted(OverviewEvent.OpenedSource({ source: { documentId: 'doc-101', filename: MARK, page: 95 } }))
+    }),
+  )
+
   it.effect('shows a running section as busy and a failed one with its reason and a retry', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(OverviewPanelNoDeps, {})
@@ -101,6 +153,7 @@ describe('OverviewPanel', () => {
         jobId: 'job-1',
         project: { ...empty, status: 'running' },
         timeline: { ...empty, status: 'failed', error: 'The language model request failed: timeout' },
+        quantities: empty,
       })
         .expect(Locator.text('Reading the AF, the change memos and the first page of every document…'))
         .toExist()

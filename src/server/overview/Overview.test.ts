@@ -2,6 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect, Layer, Schema } from 'effect'
 import type { Prompt } from 'effect/ai'
 import { ProjectFacts, TimelineFacts } from '#domain/Overview'
+import { QuantityFacts } from '#domain/Quantities'
 import { ScriptedLanguageModel, ScriptedPrompts, type ScriptedTurn } from '../ai/ScriptedLanguageModel.ts'
 import { DocumentStore, type JobId } from '../documents/DocumentStore.ts'
 import { Overview } from './Overview.ts'
@@ -15,6 +16,13 @@ const documents = [
   },
   { filename: 'KFU 1 Ändrings PM 2025-05-13.pdf', pages: ['Förtydligande vattendrag'] },
   { filename: '13.5 Upplag Myrebobacken.pdf', pages: ['Upplag Myrebobacken', 'Sida två'] },
+  {
+    filename: '10.1 - Ej prissatt mängdbeskrivning Mark och VA.pdf',
+    pages: [
+      'P APPARATER, LEDNINGAR M M I RÖRSYSTEM\nPBB.421 Ledning av betongrör\nD150BTG m 680',
+      'D225BTG m 50\nTRUMÖGA 150BTG st 28',
+    ],
+  },
 ]
 
 const source = (documentId: string, page: number, quote: string) => ({
@@ -84,6 +92,7 @@ const generate = (section: SectionRun['section']) => Overview.use((overview) => 
 
 const decodeTimeline = Schema.decodeUnknownSync(Schema.fromJsonString(TimelineFacts))
 const decodeProject = Schema.decodeUnknownSync(Schema.fromJsonString(ProjectFacts))
+const decodeQuantities = Schema.decodeUnknownSync(Schema.fromJsonString(QuantityFacts))
 
 describe('Overview', () => {
   it.effect('reads the AF and change memos for the timeline and keeps only milestones quoted from their page', () =>
@@ -143,5 +152,39 @@ describe('Overview', () => {
       assert.lengthOf(yield* ScriptedPrompts, 0)
       assert.lengthOf((yield* OverviewSectionsMemory).finished, 0)
     }).pipe(Effect.provide(testLayer([reply(timeline)], false))),
+  )
+
+  it.effect('parses the quantity lists, lets the model group item ids only, and adds the quantities up itself', () =>
+    Effect.gen(function* () {
+      yield* generate('quantities')
+      const [prompt] = yield* ScriptedPrompts
+      const items = userText(prompt)
+      assert.include(items, '#1 | PBB.421 Ledning av betongrör | D150BTG | 680 m')
+      assert.include(items, '#3 | PBB.421 Ledning av betongrör | TRUMÖGA 150BTG | 28 st')
+      assert.notInclude(items, 'Ljungby')
+
+      const { finished } = yield* OverviewSectionsMemory
+      const [[, outcome] = []] = finished
+      if (outcome?.status !== 'done') return assert.fail(`expected done, got ${outcome?.status}`)
+      assert.strictEqual(outcome.dropped, 1)
+      const [discipline] = decodeQuantities(outcome.content).disciplines
+      assert.deepStrictEqual(
+        [discipline?.key, discipline?.name, discipline?.items.length],
+        ['10.1-P', 'Pipes and utilities', 3],
+      )
+      assert.deepStrictEqual(
+        discipline?.materials.map((m) => [m.name, m.totals]),
+        [['Concrete pipes', [{ unit: 'm', quantity: 730 }]]],
+      )
+    }).pipe(
+      Effect.provide(
+        testLayer([
+          reply({
+            name: 'Pipes and utilities',
+            materials: [{ name: 'Concrete pipes', description: 'In trench.', itemIds: [1, 2, 99] }],
+          }),
+        ]),
+      ),
+    ),
   )
 })

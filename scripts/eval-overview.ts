@@ -1,5 +1,6 @@
 import { ConvexHttpClient } from 'convex/browser'
 import { Config, Console, Effect, Schedule, Schema } from 'effect'
+import { OverviewSection } from '#domain/DocumentRoles'
 import type { OverviewView } from '#domain/Overview'
 import { api } from '../convex/_generated/api.js'
 import { overviewCases, scoreOverview } from '../evals/overview.ts'
@@ -11,7 +12,9 @@ const POLL = Schedule.spaced('5 seconds')
 const MAX_POLLS = 60
 
 const working = (view: OverviewView) =>
-  [view.project.status, view.timeline.status].some((status) => status === 'queued' || status === 'running')
+  [view.project.status, view.timeline.status, view.quantities.status].some(
+    (status) => status === 'queued' || status === 'running',
+  )
 
 const run = Effect.gen(function* () {
   const url = yield* Config.String('CONVEX_URL').pipe(Config.orElse(() => Config.String('VITE_CONVEX_URL')))
@@ -35,7 +38,7 @@ const run = Effect.gen(function* () {
   const passed = scores.filter((s) => s.pass).length
   yield* Console.log(
     [
-      `\nproject: ${view.project.status} (${view.project.dropped} dropped) · timeline: ${view.timeline.status} (${view.timeline.dropped} dropped)`,
+      `\n${OverviewSection.literals.map((section) => `${section}: ${view[section].status} (${view[section].dropped} dropped)`).join(' · ')}`,
       '\ncase                     pass  found',
       ...scores.map((s) => `${s.id.padEnd(24)} ${(s.pass ? 'yes' : 'NO').padEnd(5)} ${s.found ?? '—'}`),
       `\npassed ${passed}/${scores.length}`,

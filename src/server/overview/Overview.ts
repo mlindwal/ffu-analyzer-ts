@@ -3,12 +3,15 @@ import { pageKey } from '#domain/Citations'
 import { type OverviewSection, sectionSources } from '#domain/DocumentRoles'
 import { type AppError, describeAppError } from '#domain/Errors'
 import { type PageText, ProjectFacts, TimelineFacts, verifyProject, verifyTimeline } from '#domain/Overview'
+import { QuantityFacts } from '#domain/Quantities'
 import { DocumentStore } from '../documents/DocumentStore.ts'
-import { OverviewExtractor, type PromptPage } from './OverviewExtractor.ts'
+import { OverviewExtractor } from './OverviewExtractor.ts'
 import { OverviewSections, type SectionOutcome, type SectionRun } from './OverviewSections.ts'
+import { quantityOverview, type SourceRead } from './QuantityOverview.ts'
 
 const encodeProject = Schema.encodeSync(Schema.fromJsonString(ProjectFacts))
 const encodeTimeline = Schema.encodeSync(Schema.fromJsonString(TimelineFacts))
+const encodeQuantities = Schema.encodeSync(Schema.fromJsonString(QuantityFacts))
 
 const PAGE_READ_CONCURRENCY = 4
 
@@ -28,25 +31,28 @@ export class Overview extends Context.Service<
 
         const readSources = Effect.fn('Overview.readSources')(function* (section: OverviewSection) {
           const sources = sectionSources(section, yield* store.list)
-          const reads = yield* Effect.forEach(
+          return yield* Effect.forEach(
             sources,
             ({ document, first, last }) =>
-              store
-                .readPages({ documentId: document.id, first, last })
-                .pipe(
-                  Effect.map(({ pages }) =>
-                    pages.map(
-                      (page): PromptPage => ({ documentId: document.id, filename: document.filename, ...page }),
-                    ),
-                  ),
+              store.readPages({ documentId: document.id, first, last }).pipe(
+                Effect.map(
+                  ({ pages }): SourceRead => ({
+                    document,
+                    pages: pages.map((page) => ({ documentId: document.id, filename: document.filename, ...page })),
+                  }),
                 ),
+              ),
             { concurrency: PAGE_READ_CONCURRENCY },
           )
-          return reads.flat()
         })
 
         const produce = Effect.fn('Overview.produce')(function* (section: OverviewSection) {
-          const pages = yield* readSources(section)
+          const sources = yield* readSources(section)
+          if (section === 'quantities') {
+            const { facts, dropped } = yield* quantityOverview(sources, extractor)
+            return { content: encodeQuantities(facts), dropped }
+          }
+          const pages = sources.flatMap((source) => source.pages)
           const texts = new Map(
             pages.map((page): [string, PageText] => [
               pageKey(page.documentId, page.page),

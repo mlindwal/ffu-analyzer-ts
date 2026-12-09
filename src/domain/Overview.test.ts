@@ -47,6 +47,17 @@ describe('verifySource', () => {
     })
   })
 
+  it("accepts a quote from the cited document's file name, for drawings whose text is only labels", () => {
+    const map: ReadonlyMap<string, PageText> = new Map([
+      [pageKey('doc-136', 1), { filename: '13.6 Upplag NV om Ekalund.pdf', text: 'NATUR1\nGATA\nLJUNGBY\nKOMMUN' }],
+    ])
+    assert.strictEqual(
+      verifySource(source(1, 'Upplag NV om Ekalund', 'doc-136'), map)?.filename,
+      '13.6 Upplag NV om Ekalund.pdf',
+    )
+    assert.isNull(verifySource(source(1, 'Upplag Myrebobacken', 'doc-136'), map))
+  })
+
   it('drops a quote that is on another page, a page that was not read, an unknown document or a quote too short to check', () => {
     assert.isNull(verifySource(source(4, 'senast 2027-05-21'), pages))
     assert.isNull(verifySource(source(30, 'senast 2027-05-21'), pages))

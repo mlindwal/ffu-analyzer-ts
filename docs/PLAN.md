@@ -65,7 +65,13 @@ The chat agent still reads whole documents (`read_document`); retrieval over `ch
       sites, bid validity, start, completion, warranty, questions deadline), twice; one unquotable project fact
       dropped per run. A first prompt listed 30 timeline items, half of them routines (meeting cadence, working
       hours); it now asks for the key kinds once each plus at most 8 deliverables.
-- [ ] Overview: quantities and building material by discipline (10.x), penalties and requirements
+- [x] Overview: quantities and materials by discipline (ADR 0017). The 10.x lists are parsed without a model
+      (255 + 34 items, every one under a code and a discipline); per discipline the model groups item ids into
+      materials and the code adds them up. `npm run eval:overview`: 18/18 twice (7 new: item counts, lighting
+      columns 121, luminaires 185, kerbs 345 m, concrete pipes 7190 m, asphalt). Found on the way: a drawing's
+      page text is only labels, so the deposit 13.6 was dropped as unquotable; quotes may now come from the
+      filename. Tests caught two parser bugs on real 10.2 lines (a stray R/O column, a heading swallowing the next).
+- [ ] Overview: what revisions and KFU memos changed in the quantities, penalties and requirements
 
 Verified on the real FFU: answers cite AF, 13.7 and the KFU memos per page; asked whether 10.1's
 excavation quantities changed, the agent compared old and revised pages and the change memo.

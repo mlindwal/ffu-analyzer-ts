@@ -12,12 +12,18 @@ import {
   listDocuments,
   searchChunks,
 } from '#server/documents/DocumentQueries'
+import { listGroupTitles } from '#server/documents/GroupTitles'
 import { internalMutation, internalQuery, mutation, query } from './_generated/server.js'
 import { embeddedChunk, ffuDocumentRef, pageText } from './validators.ts'
 
 export const list = query({
   args: {},
   handler: (ctx) => runQuery(ctx, listDocuments),
+})
+
+export const groupTitles = query({
+  args: {},
+  handler: (ctx) => runQuery(ctx, listGroupTitles),
 })
 
 export const generateUploadUrl = mutation({

@@ -3,9 +3,10 @@ import { AsyncResult } from 'effect/reactivity'
 import { Component, UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { PageRef } from '#domain/Citations'
-import { type DocumentGroup, type DocumentSummary, groupDocuments } from '#domain/Document'
+import { type DocumentEntry, type DocumentGroup, type DocumentSummary, groupDocuments } from '#domain/Document'
 import { describeFailure } from '../../kit/describeFailure.ts'
 import { LiveDocuments } from '../../queries/LiveDocuments.ts'
+import { LiveGroupTitles } from '../../queries/LiveGroupTitles.ts'
 
 export const DocumentListMessage = UiSchema.TaggedEnum({
   ClickedDocument: { source: PageRef },
@@ -24,21 +25,16 @@ const details = (doc: DocumentSummary) =>
     .filter((x) => x !== null)
     .join(' · ')
 
-const documentName = (doc: DocumentSummary, inRevisionGroup: boolean) => {
-  if (doc.kind === 'changeMemo') return doc.code ?? doc.title
-  return doc.code !== null && !inRevisionGroup ? `${doc.code} ${doc.title}` : doc.title
-}
-
 type Message = typeof DocumentListMessage.Type
 
 const documentItem = (
   h: Html.H<Message>,
   doc: DocumentSummary,
-  options: { readonly open: boolean; readonly inRevisionGroup: boolean },
+  options: { readonly name: string; readonly open: boolean; readonly older: boolean },
 ) =>
   h.li
     .key(doc.id)
-    .class('document', doc.isLatest ? 'latest' : 'superseded', options.open && 'open')
+    .class('document', doc.isLatest ? 'latest' : 'superseded', options.older && 'older', options.open && 'open')
     .children(
       h.button
         .attr('type', 'button')
@@ -49,26 +45,24 @@ const documentItem = (
           DocumentListMessage.ClickedDocument({ source: { documentId: doc.id, filename: doc.filename, page: 1 } }),
         )
         .children(
-          h.span.class('name').children(documentName(doc, options.inRevisionGroup)),
+          h.span.class('name').children(options.name),
           h.span.class('meta').children(details(doc), !doc.isLatest && h.span.class('badge').children('Superseded')),
         ),
     )
 
-const groupItem = (h: Html.H<Message>, group: DocumentGroup, openDocumentId: string | null) => {
-  const inRevisionGroup = group.documents.length > 1
-  const headed = inRevisionGroup || !group.key.startsWith('section-')
-  return h.li
+const entryItems = (h: Html.H<Message>, entry: DocumentEntry, openDocumentId: string | null) =>
+  entry.revisions.map((doc, index) =>
+    documentItem(h, doc, { name: entry.name, open: doc.id === openDocumentId, older: index > 0 }),
+  )
+
+const groupItem = (h: Html.H<Message>, group: DocumentGroup, openDocumentId: string | null) =>
+  h.li
     .key(group.key)
-    .class('group', headed ? 'headed' : 'single')
+    .class('group', 'headed')
     .children(
-      headed && h.h3.children(group.label),
-      h.ul
-        .class('members')
-        .children(
-          ...group.documents.map((doc) => documentItem(h, doc, { open: doc.id === openDocumentId, inRevisionGroup })),
-        ),
+      h.h3.attr('title', group.label).children(group.label),
+      h.ul.class('members').children(...group.entries.flatMap((entry) => entryItems(h, entry, openDocumentId))),
     )
-}
 
 export const DocumentListNoDeps = Html.component({
   name: 'DocumentList',
@@ -78,6 +72,7 @@ export const DocumentListNoDeps = Html.component({
   events: DocumentListEvent,
   queries: {
     documents: { query: LiveDocuments, args: () => ({}) },
+    titles: { query: LiveGroupTitles, args: () => ({}) },
   },
 }).make({
   init: () => ({}),
@@ -112,9 +107,13 @@ export const DocumentListNoDeps = Html.component({
               ? h.p.class('status').children('No documents yet. Choose the PDFs of a tender package to start.')
               : h.ul
                   .class('groups')
-                  .children(...groupDocuments(value).map((group) => groupItem(h, group, h.props.openDocumentId))),
+                  .children(
+                    ...groupDocuments(value, AsyncResult.isSuccess(h.queries.titles) ? h.queries.titles.value : []).map(
+                      (group) => groupItem(h, group, h.props.openDocumentId),
+                    ),
+                  ),
         }),
       ),
 })
 
-export const DocumentList = DocumentListNoDeps.pipe(Component.provide(LiveDocuments.layer))
+export const DocumentList = DocumentListNoDeps.pipe(Component.provide([LiveDocuments.layer, LiveGroupTitles.layer]))

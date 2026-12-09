@@ -532,7 +532,7 @@ project and status, document list, chat, answers, PDF viewer.
   it is the same text. Loading phrases shine; reduced motion turns the motion off.
 - Long filenames and URLs wrap instead of widening the chat; turns keep their full height and the list scrolls.
 - The overview lays out by its own width (container `overview`), not the viewport's: its two sections sit side by
-  side from 880px, so opening a document returns it to one column; below 440px labels and dates stack above their
+  side from 920px, the timeline the narrower, so opening a document returns it to one column; below 440px labels and dates stack above their
   values.
 
 ## Evals and scripts

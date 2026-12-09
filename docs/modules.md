@@ -530,6 +530,13 @@ page; overview sources and quantity items share it.
 The Quantities tab ([ADR 0017](adr/0017-quantities-parsed-grouped-by-the-model-counted-by-code.md)): the
 quantities section in full, with its status and `RegenerateQuantities`, which regenerates only that section.
 
+### `src/web/quantities/balanceColumns.ts`
+
+`balanceColumns` puts each card in the column that is shorter so far, then swaps the columns if the right came out
+longer, so the left is never the shorter. Each card keeps its index: on a narrow screen the columns dissolve
+(`display: contents`) and the cards' CSS order, which the view sets from that index, restores reading order. CSS columns could not do this: cards may
+not break, and they filled the right column 1100px past the left.
+
 ### `src/web/quantities/ScrollToDiscipline.ts`
 
 `ScrollToDiscipline` scrolls the panel to the discipline in `DisciplineFocus` when mounted and whenever the focus
@@ -539,7 +546,8 @@ changes. It waits a tick so the tab's content is laid out first.
 
 Disciplines under their document, each with its materials (`formatQuantity` in Swedish number format, with English
 unit labels) and, in a `details`, the items behind a material, each with its page. Items in no material are listed
-apart (`other-items`).
+apart (`other-items`). `estimatedHeight` guesses a card's height from its materials for `balanceColumns`; the
+items are folded away, so materials decide it.
 
 ### `src/web/queries/LiveOverview.ts`
 
@@ -585,7 +593,7 @@ project and status, document list, chat, answers, PDF viewer.
 - The overview lays out by its own width (container `overview`), not the viewport's: its two sections sit side by
   side from 920px, the timeline the narrower, so opening a document returns it to one column; below 440px labels and dates stack above their
   values. The quantities summary spans both columns. The Quantities tab has its own container (`quantities`):
-  discipline cards in balanced CSS columns from 920px.
+  discipline cards in two balanced columns from 920px.
 
 ## Evals and scripts
 

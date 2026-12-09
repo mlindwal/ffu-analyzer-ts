@@ -1456,14 +1456,19 @@ button.fact-source:hover {
 
 @container quantities (min-width: 920px) {
   .quantities .disciplines {
-    display: block;
-    columns: 2;
-    column-gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
   }
 
-  .disciplines > .discipline {
-    margin-bottom: 16px;
-    break-inside: avoid;
+  .discipline-column {
+    display: grid;
+    gap: 16px;
+  }
+}
+
+@container quantities (max-width: 919.98px) {
+  .discipline-column {
+    display: contents;
   }
 }
 

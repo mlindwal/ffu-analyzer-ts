@@ -11,6 +11,7 @@ import {
 } from '#domain/Quantities'
 import type { QuantityUnit } from '#domain/QuantityItems'
 import { pageChip, shortName } from '../../kit/pageChip.ts'
+import { balanceColumns, type Placed } from '../balanceColumns.ts'
 
 type Open<M> = (ref: PageRef) => M
 
@@ -85,13 +86,14 @@ const materialRow = <M>(h: Html.H<M>, material: Material, items: ReadonlyArray<Q
 const othersSummary = (discipline: Discipline, count: number) =>
   discipline.materials.length === 0 ? `${count} items, none of them material` : `Other items (${count})`
 
-const disciplineCard = <M>(h: Html.H<M>, discipline: Discipline, open: Open<M>) => {
+const disciplineCard = <M>(h: Html.H<M>, { value: discipline, index }: Placed<Discipline>, open: Open<M>) => {
   const byId = new Map(discipline.items.map((item) => [item.id, item]))
   const others = ungroupedItems(discipline)
   return h.section
     .key(discipline.key)
     .class('discipline')
     .attr(DISCIPLINE_ATTRIBUTE, discipline.key)
+    .style({ order: `${index}` })
     .children(
       h.h3.children(discipline.name),
       h.p.class('discipline-heading').children(discipline.heading),
@@ -110,6 +112,23 @@ const disciplineCard = <M>(h: Html.H<M>, discipline: Discipline, open: Open<M>) 
     )
 }
 
+const CARD_HEAD = 70
+const MATERIAL_ROW = 85
+const OTHERS_ROW = 35
+
+export const estimatedHeight = (discipline: Discipline) =>
+  CARD_HEAD + discipline.materials.length * MATERIAL_ROW + (ungroupedItems(discipline).length > 0 ? OTHERS_ROW : 0)
+
+const disciplineColumns = <M>(h: Html.H<M>, disciplines: ReadonlyArray<Discipline>, open: Open<M>) =>
+  h.div.class('disciplines').children(
+    ...balanceColumns(disciplines, estimatedHeight).map((column, side) =>
+      h.div
+        .key(side === 0 ? 'left' : 'right')
+        .class('discipline-column')
+        .children(...column.map((placed) => disciplineCard(h, placed, open))),
+    ),
+  )
+
 export const byDocument = (disciplines: ReadonlyArray<Discipline>): Array<readonly [string, Array<Discipline>]> => {
   const groups = new Map<string, Array<Discipline>>()
   for (const discipline of disciplines)
@@ -127,7 +146,7 @@ export const quantitiesView = <M>(h: Html.H<M>, facts: QuantityFacts, open: Open
             .class('quantity-document')
             .children(
               h.h2.class('document-name').attr('title', filename).children(documentLabel(filename)),
-              h.div.class('disciplines').children(...disciplines.map((d) => disciplineCard(h, d, open))),
+              disciplineColumns(h, disciplines, open),
             ),
         ),
       )

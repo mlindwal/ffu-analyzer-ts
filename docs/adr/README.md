@@ -66,3 +66,4 @@ What gets easier, what gets harder, and what enforces the decision (a test, a li
 | [0016](0016-project-overview-from-verified-extraction.md)              | A project overview extracted per section, every fact quoted                   | Accepted |
 | [0017](0017-quantities-parsed-grouped-by-the-model-counted-by-code.md) | Quantities parsed, grouped by the model by id, added up by code               | Accepted |
 | [0018](0018-quantity-revisions-diffed-by-code.md)                      | What a revision changed in the quantities is found by code, its marks checked | Accepted |
+| [0019](0019-document-groups-titled-by-the-af.md)                       | The document list is grouped by number and titled by the AF's own list        | Accepted |

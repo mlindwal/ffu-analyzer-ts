@@ -32,8 +32,18 @@ come from the latest revision ([ADR 0010](adr/0010-revisions-from-filenames.md))
 - `DocumentSummary`: a processed document as the browser and the model see it. `id` is the Convex document id;
   `isLatest` is false when a newer revision of the same document exists.
 - `IngestProgress`: live progress of the current ingest job, as the UI shows it.
-- `groupDocuments`: change memos first (they amend everything else), then sections by code with `numeric` ordering
-  (`6.3` before `09.1` before `13.10`), then files without a code. Within a group, the latest revision comes first.
+- `groupDocuments`: change memos first (they amend everything else), then one group per number before the first
+  dot of the code (`6`, `9`, `10`, `13`), headed by `groupHeading` with the title the AF gives that number, then
+  files without a code ([ADR 0019](adr/0019-document-groups-titled-by-the-af.md)). A `DocumentEntry` is one document
+  with its revisions, the latest first, named by the rest of its code (`13.10` → `10. Vägled. …`), in `numeric` order.
+
+### `src/domain/DocumentListing.ts`
+
+- `parseGroupTitles` reads the numbered groups ("10. Ej prissatt mängdförteckning") of the AF's list of tender
+  documents: from the line naming "Förteckning över förfrågningsunderlag" to the next AF code, across pages.
+  Lowercase lines continue a wrapped title; numbered documents ("10.1 …") and page headers are skipped.
+- `groupNumber`, `entryNumber`: a code's number before the first dot, and the rest. `groupHeading` pads the number to
+  two digits and adds the title when the AF has one.
 
 ### `src/domain/Chunking.ts`
 
@@ -367,6 +377,11 @@ Argument validators shared by endpoint files; they mirror the domain Schemas.
 `ask` asks a question in a thread (null starts one) and returns the thread id; messages arrive through the
 thread's live query (`convex/threads.ts`).
 
+### `src/server/documents/GroupTitles.ts`
+
+`listGroupTitles` parses the current AF's pages (`documentRole` administrative, latest revision) for its group
+titles; none when there is no AF.
+
 ### `convex/documents.ts`
 
 `fileUrl` returns a short-lived URL of the document's PDF, or null when it is not a current document.
@@ -456,9 +471,10 @@ lists the sources.
 
 ### `src/web/documents/components/DocumentList.ts`
 
-The current documents grouped by section, superseded revisions marked. Opening one shows it in the viewer; the shown
-one is highlighted, and opening it again closes the viewer. `documentName`: change memos by number, a section's only
-document by code and title, revisions by title alone. A section with one document gets no group heading.
+The current documents in the groups of `groupDocuments`, every group with its heading, superseded revisions indented
+under the current one and marked. The group titles come from `LiveGroupTitles`; until they arrive, headings are the
+numbers alone. Opening a document shows it in the viewer; the shown one is highlighted, and opening it again closes
+the viewer.
 
 ### `src/web/ingest/components/NewProject.ts`
 
@@ -489,6 +505,10 @@ A thread's messages and draft (`ThreadView`), pushed by Convex; null once the th
 
 Keeps the answer list scrolled to the newest text while the reader is within `AT_BOTTOM_PX` of the bottom; scrolling
 up stops following until they return. Listeners and the observer go with the element.
+
+### `src/web/queries/LiveGroupTitles.ts`
+
+The AF's group titles (`documents:groupTitles`), pushed whenever the documents change.
 
 ### `src/web/queries/LiveDocuments.ts`
 

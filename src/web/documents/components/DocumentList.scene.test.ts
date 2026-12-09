@@ -29,29 +29,35 @@ const documents: ReadonlyArray<DocumentSummary> = [
 ]
 
 describe('DocumentList view', () => {
-  it.effect('groups documents, marks superseded revisions and opens one at page 1', () =>
-    Effect.gen(function* () {
-      const s = yield* HtmlScene.make(DocumentListNoDeps, { openDocumentId: null })
-      s.loaded('documents', documents)
-        .expect(Locator.className('count'))
-        .toHaveText('2')
-        .expect(Locator.tag('h3'))
-        .toHaveCount(1)
-        .expect(Locator.className('superseded'))
-        .toHaveText(/Ej prissatt mängdbeskrivning Mark och VA.*Superseded/)
-        .click(HtmlLocator.role('button', { name: /KFU 1/ }))
-        .emitted(
-          DocumentListEvent.OpenedDocument({
-            source: { documentId: 'd2', filename: 'KFU 1 Ändrings PM 2025-05-13.pdf', page: 1 },
-          }),
-        )
-    }),
+  it.effect(
+    'heads groups with the titles from the AF, numbers documents within them, marks superseded revisions and opens one at page 1',
+    () =>
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(DocumentListNoDeps, { openDocumentId: null })
+        s.loaded('documents', documents)
+          .loaded('titles', [{ number: 10, title: 'Ej prissatt mängdförteckning' }])
+          .expect(Locator.className('count'))
+          .toHaveText('2')
+          .expect(Locator.text('Ändrings-PM'))
+          .toExist()
+          .expect(Locator.text('10 – Ej prissatt mängdförteckning'))
+          .toExist()
+          .expect(Locator.className('superseded'))
+          .toHaveText(/^1\. Ej prissatt mängdbeskrivning Mark och VA.*Superseded/)
+          .click(HtmlLocator.role('button', { name: /KFU 1/ }))
+          .emitted(
+            DocumentListEvent.OpenedDocument({
+              source: { documentId: 'd2', filename: 'KFU 1 Ändrings PM 2025-05-13.pdf', page: 1 },
+            }),
+          )
+      }),
   )
 
   it.effect('says so when nothing has been processed', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(DocumentListNoDeps, { openDocumentId: null })
       s.loaded('documents', [])
+        .loaded('titles', [])
         .expect(Locator.text('No documents yet. Choose the PDFs of a tender package to start.'))
         .toExist()
     }),
@@ -61,6 +67,7 @@ describe('DocumentList view', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(DocumentListNoDeps, { openDocumentId: 'd2' })
       s.loaded('documents', documents)
+        .loaded('titles', [])
         .expect(Locator.className('open'))
         .toHaveText(/KFU 1/)
         .click(HtmlLocator.role('button', { name: /KFU 1/ }))

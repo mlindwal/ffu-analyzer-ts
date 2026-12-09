@@ -584,6 +584,10 @@ progress.bar::-moz-progress-bar {
   font-weight: 550;
 }
 
+.document.older {
+  margin-left: 12px;
+}
+
 .document.superseded .name {
   color: var(--muted);
   text-decoration: line-through;

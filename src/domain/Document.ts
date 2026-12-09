@@ -1,4 +1,5 @@
 import { Schema } from 'effect'
+import { entryNumber, type GroupTitle, groupHeading, groupNumber } from './DocumentListing.ts'
 import { DocumentKind, IsoDate } from './FfuDocument.ts'
 
 export const DocumentSummary = Schema.Struct({
@@ -29,23 +30,50 @@ export const IngestProgress = Schema.Struct({
 })
 export type IngestProgress = typeof IngestProgress.Type
 
+export interface DocumentEntry {
+  readonly key: string
+  readonly name: string
+  readonly revisions: ReadonlyArray<DocumentSummary>
+}
+
 export interface DocumentGroup {
   readonly key: string
   readonly label: string
-  readonly documents: ReadonlyArray<DocumentSummary>
+  readonly entries: ReadonlyArray<DocumentEntry>
 }
 
 const byCode = (a: string, b: string) => a.localeCompare(b, 'sv', { numeric: true })
 const newestFirst = (a: DocumentSummary, b: DocumentSummary) =>
   Number(b.isLatest) - Number(a.isLatest) || (b.revisedOn ?? '').localeCompare(a.revisedOn ?? '')
 
-export const groupDocuments = (documents: ReadonlyArray<DocumentSummary>): Array<DocumentGroup> => {
+const single = (doc: DocumentSummary, name: string): DocumentEntry => ({ key: doc.id, name, revisions: [doc] })
+
+const sectionEntries = (documents: ReadonlyArray<DocumentSummary>): Array<DocumentEntry> => {
+  const byFullCode = new Map<string, Array<DocumentSummary>>()
+  for (const doc of documents) byFullCode.set(doc.code ?? '', [...(byFullCode.get(doc.code ?? '') ?? []), doc])
+  return [...byFullCode.entries()]
+    .sort(([a], [b]) => byCode(a, b))
+    .flatMap(([code, docs]) => {
+      const revisions = [...docs].sort(newestFirst)
+      const [latest] = revisions
+      if (latest === undefined) return []
+      const number = entryNumber(code)
+      return [{ key: `code-${code}`, name: number === null ? latest.title : `${number}. ${latest.title}`, revisions }]
+    })
+}
+
+export const groupDocuments = (
+  documents: ReadonlyArray<DocumentSummary>,
+  titles: ReadonlyArray<GroupTitle> = [],
+): Array<DocumentGroup> => {
   const memos = documents.filter((d) => d.kind === 'changeMemo')
-  const others = documents.filter((d) => d.kind === 'other' || (d.kind === 'section' && d.code === null))
-  const sections = new Map<string, Array<DocumentSummary>>()
+  const sections = new Map<number, Array<DocumentSummary>>()
+  const others: Array<DocumentSummary> = []
   for (const doc of documents) {
-    if (doc.kind !== 'section' || doc.code === null) continue
-    sections.set(doc.code, [...(sections.get(doc.code) ?? []), doc])
+    if (doc.kind === 'changeMemo') continue
+    const number = doc.kind === 'section' && doc.code !== null ? groupNumber(doc.code) : null
+    if (number === null) others.push(doc)
+    else sections.set(number, [...(sections.get(number) ?? []), doc])
   }
   return [
     ...(memos.length === 0
@@ -54,18 +82,26 @@ export const groupDocuments = (documents: ReadonlyArray<DocumentSummary>): Array
           {
             key: 'change-memos',
             label: 'Ändrings-PM',
-            documents: [...memos].sort((a, b) => byCode(a.code ?? a.filename, b.code ?? b.filename)),
+            entries: [...memos]
+              .sort((a, b) => byCode(a.code ?? a.filename, b.code ?? b.filename))
+              .map((doc) => single(doc, doc.code ?? doc.title)),
           },
         ]),
     ...[...sections.entries()]
-      .sort(([a], [b]) => byCode(a, b))
-      .map(([code, docs]) => ({
-        key: `section-${code}`,
-        label: `${code} ${docs[0]?.title ?? ''}`.trim(),
-        documents: [...docs].sort(newestFirst),
+      .sort(([a], [b]) => a - b)
+      .map(([number, docs]) => ({
+        key: `group-${number}`,
+        label: groupHeading(number, titles),
+        entries: sectionEntries(docs),
       })),
     ...(others.length === 0
       ? []
-      : [{ key: 'other', label: 'Övrigt', documents: [...others].sort((a, b) => byCode(a.filename, b.filename)) }]),
+      : [
+          {
+            key: 'other',
+            label: 'Övrigt',
+            entries: [...others].sort((a, b) => byCode(a.filename, b.filename)).map((doc) => single(doc, doc.title)),
+          },
+        ]),
   ]
 }

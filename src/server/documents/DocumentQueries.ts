@@ -22,7 +22,7 @@ const toRef = (doc: Doc<'documents'>): FfuDocumentRef => ({
   revisedOn: Option.getOrNull(decodeIsoDate(doc.revisedOn)),
 })
 
-const currentDocuments = (ctx: ConvexQueryCtx) =>
+export const currentDocuments = (ctx: ConvexQueryCtx) =>
   Effect.gen(function* () {
     const job = yield* currentJob(ctx)
     if (job === null) return { job, documents: [] }

@@ -555,15 +555,15 @@ not break, and they filled the right column 1100px past the left.
 ### `src/web/quantities/ScrollToAnchor.ts`
 
 `ScrollToAnchor` scrolls the panel to the element whose `ANCHOR_ATTRIBUTE` is the key in `AnchorFocus` (a discipline,
-or a document's revision changes) when mounted and whenever the focus
+or a document's revision changes), opening it if it is a closed details element when mounted and whenever the focus
 changes. It waits a tick so the tab's content is laid out first.
 
 ### `src/web/quantities/components/RevisionChangesView.ts`
 
-`revisionChangesView`: what the revision changed, at the top of its document (anchor `revisionAnchor`). Changed
-codes with their totals ("Total unchanged" when every unit kept its amount), each change with chips to the previous
-and the current revision, flagged when the unit was assumed or the code carries no mark. `changesSummary` is shared
-with the overview's link.
+`revisionChangesView`: what the revision changed, at the top of its document (anchor `revisionAnchor`), as a warning
+notice that starts closed: one line of counts (`changesSummary`, shared with the overview's link) and what to check
+(`toCheck`: codes changed without a mark, lines without a unit). Open, it lists the changed codes with their totals
+("Total unchanged" when every unit kept its amount), each change with chips to the previous and the current revision.
 
 ### `src/web/quantities/formatQuantity.ts`
 

@@ -28,7 +28,8 @@ slowly, and what a model would do unreliably.
   else of its code, in the previous revision, flagged as assumed. 10.1 rev. A merged two lines into "Fall A 18 924"
   with an empty unit column; without this the diff would report 18 924 m³ as removed.
 - The previous revision is the newest superseded document with the same code (`previousRevision`); the diff is
-  stored with the quantities section and shown in the Quantities tab, each change with chips to both revisions.
+  stored with the quantities section and shown in the Quantities tab as a closed warning notice (counts and what to
+  check) above the materials; opened, each change has chips to both revisions.
 
 ## Consequences
 

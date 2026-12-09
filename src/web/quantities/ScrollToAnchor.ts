@@ -11,9 +11,11 @@ const scrollTo = (node: HTMLElement, { key }: AnchorFocus) =>
     ? Effect.void
     : Effect.yieldNow.pipe(
         Effect.andThen(
-          Effect.sync(() =>
-            node.querySelector(`[${ANCHOR_ATTRIBUTE}="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'start' }),
-          ),
+          Effect.sync(() => {
+            const target = node.querySelector(`[${ANCHOR_ATTRIBUTE}="${CSS.escape(key)}"]`)
+            if (target instanceof HTMLDetailsElement) target.open = true
+            target?.scrollIntoView({ block: 'start' })
+          }),
         ),
       )
 

@@ -147,30 +147,28 @@ describe('QuantitiesPanel', () => {
     }),
   )
 
-  it.effect(
-    'lists what the revision changed, flags unmarked changes and missing units, and opens either revision',
-    () =>
-      Effect.gen(function* () {
-        const s = yield* HtmlScene.make(QuantitiesPanelNoDeps, { focus })
-        s.expectMount(ScrollToAnchor(focus))
-          .loaded('overview', overview)
-          .expect(Locator.attr('data-anchor', 'changes-doc-101'))
-          .toExist()
-          .expect(Locator.className('revision-summary'))
-          .toHaveText('5 quantities in 3 codes: 3 changed, 1 added, 1 removed, compared with the previous revision.')
-          .expect(Locator.text('Total unchanged'))
-          .toHaveCount(2)
-          .expect(Locator.text('0 → 2\u00a0000 m³'))
-          .toExist()
-          .expect(Locator.text('No unit in the document; m³ as in the previous revision.'))
-          .toExist()
-          .expect(Locator.text('Not marked as changed in rev. A: nothing in this code carries the mark.'))
-          .toExist()
-          .click(Locator.inside(Locator.className('removed'), HtmlLocator.role('button', { name: /at page 46/ })))
-          .emitted(
-            QuantitiesEvent.OpenedSource({ source: { documentId: 'doc-101-old', filename: OLD_MARK, page: 46 } }),
-          )
-      }),
+  it.effect('sums up what the revision changed and what to check, lists each change, and opens either revision', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(QuantitiesPanelNoDeps, { focus })
+      s.expectMount(ScrollToAnchor(focus))
+        .loaded('overview', overview)
+        .expect(Locator.attr('data-anchor', 'changes-doc-101'))
+        .toExist()
+        .expect(Locator.className('revision-title'))
+        .toHaveText('Rev. A (2025-05-13) changed 5 quantities in 3 codes: 3 changed, 1 added, 1 removed')
+        .expect(Locator.className('revision-issues'))
+        .toHaveText('To check: 1 code changed without a revision mark; 1 line without a unit')
+        .expect(Locator.text('Total unchanged'))
+        .toHaveCount(2)
+        .expect(Locator.text('0 → 2\u00a0000 m³'))
+        .toExist()
+        .expect(Locator.text('No unit in the document; m³ as in the previous revision.'))
+        .toExist()
+        .expect(Locator.text('Not marked as changed in rev. A: nothing in this code carries the mark.'))
+        .toExist()
+        .click(Locator.inside(Locator.className('removed'), HtmlLocator.role('button', { name: /at page 46/ })))
+        .emitted(QuantitiesEvent.OpenedSource({ source: { documentId: 'doc-101-old', filename: OLD_MARK, page: 46 } }))
+    }),
   )
 
   it.effect('regenerates only the quantities and shows why a request failed', () =>

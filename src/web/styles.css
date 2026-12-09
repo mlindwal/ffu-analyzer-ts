@@ -1639,23 +1639,64 @@ details.items > summary {
 }
 
 .revision-changes {
-  display: grid;
-  gap: 10px;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--amber);
+  border: 1px solid #fedf89;
   border-radius: var(--radius-sm);
+  background: #fffcf5;
+}
+
+.revision-changes[open] {
   background: var(--surface);
 }
 
-.revision-changes h3 {
-  margin: 0;
-  font-size: 15px;
+.revision-notice {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px 10px 36px;
+  cursor: pointer;
+  list-style: none;
+  position: relative;
 }
 
-.revision-summary {
+.revision-notice::-webkit-details-marker {
+  display: none;
+}
+
+.revision-notice::before {
+  content: "⚠";
+  position: absolute;
+  top: 9px;
+  left: 14px;
+  color: #b54708;
+}
+
+.revision-notice::after {
+  content: "Show changes";
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.revision-changes[open] > .revision-notice::after {
+  content: "Hide changes";
+}
+
+.revision-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.revision-issues {
+  color: #93370d;
+  font-size: 12px;
+}
+
+.revision-changes > .code-changes {
+  padding: 0 14px 14px;
+}
+
+.revision-unchanged {
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--muted);
   font-size: 13px;
 }
 

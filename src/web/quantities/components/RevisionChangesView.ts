@@ -102,20 +102,36 @@ const codeRow = <M>(h: Html.H<M>, changes: RevisionChanges, code: CodeChanges, o
       h.ol.class('item-changes').children(...code.items.map((item) => itemRow(h, changes, item, open))),
     )
 
+export const toCheck = (changes: RevisionChanges) => {
+  const unmarked = changes.codes.filter((code) => isUnmarked(changes, code)).length
+  const unitless = changes.codes.flatMap((code) => code.items).filter((item) => item.unitAssumed).length
+  return [
+    unmarked > 0 && `${plural(unmarked, 'code', 'codes')} changed without a revision mark`,
+    unitless > 0 && `${plural(unitless, 'line', 'lines')} without a unit`,
+  ].filter((part) => part !== false)
+}
+
+const notice = <M>(h: Html.H<M>, changes: RevisionChanges) => {
+  const issues = toCheck(changes)
+  return h.summary.class('revision-notice').children(
+    h.span
+      .class('revision-title')
+      .attr('title', `Compared with ${changes.previous.filename}`)
+      .children(`${revisionName(changes)} changed ${changesSummary(changes)}`),
+    issues.length > 0 && h.span.class('revision-issues').children(`To check: ${issues.join('; ')}`),
+  )
+}
+
 export const revisionChangesView = <M>(h: Html.H<M>, changes: RevisionChanges, open: Open<M>) =>
-  h.section
-    .class('revision-changes')
-    .attr(ANCHOR_ATTRIBUTE, revisionAnchor(changes))
-    .children(
-      h.h3.children(`Changes in ${revisionName(changes)}`),
-      h.p
-        .class('revision-summary')
-        .attr('title', `Compared with ${changes.previous.filename}`)
+  changes.codes.length === 0
+    ? h.p
+        .class('revision-unchanged')
+        .attr(ANCHOR_ATTRIBUTE, revisionAnchor(changes))
+        .children(`${revisionName(changes)}: no quantities changed since the previous revision.`)
+    : h.details
+        .class('revision-changes')
+        .attr(ANCHOR_ATTRIBUTE, revisionAnchor(changes))
         .children(
-          changes.codes.length === 0
-            ? 'No quantities changed since the previous revision.'
-            : `${changesSummary(changes)}, compared with the previous revision.`,
-        ),
-      changes.codes.length > 0 &&
-        h.ol.class('code-changes').children(...changes.codes.map((code) => codeRow(h, changes, code, open))),
-    )
+          notice(h, changes),
+          h.ol.class('code-changes').children(...changes.codes.map((code) => codeRow(h, changes, code, open))),
+        )

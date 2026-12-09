@@ -111,15 +111,16 @@ question. The [README](../README.md#getting-started) has the same steps with mor
 
 ### Commands
 
-| Command              | What it does                                                                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run check`      | **The definition of done**: typecheck (3 projects + Effect diagnostics) → lint → test → build. Also the pre-commit hook and CI      |
-| `npm run test:watch` | Vitest in watch mode                                                                                                                |
-| `npm run lint:fix`   | Biome format and safe fixes                                                                                                         |
-| `npm run seed`       | Upload every PDF under `data/` to the deployment in `.env.local` (`npm run seed -- KFU` for a subset)                               |
-| `npm run eval`       | Golden questions through the real chat endpoint. Costs OpenAI calls; run it after changing the prompt, tools, retrieval or chunking |
-| `npx convex codegen` | Regenerate `convex/_generated` after changing endpoint signatures (`npx convex dev` does it too)                                    |
-| `npx convex logs`    | Server logs, including `Effect.log*` output                                                                                         |
+| Command                 | What it does                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check`         | **The definition of done**: typecheck (3 projects + Effect diagnostics) → lint → test → build. Also the pre-commit hook and CI      |
+| `npm run test:watch`    | Vitest in watch mode                                                                                                                |
+| `npm run lint:fix`      | Biome format and safe fixes                                                                                                         |
+| `npm run seed`          | Upload every PDF under `data/` to the deployment in `.env.local` (`npm run seed -- KFU` for a subset)                               |
+| `npm run eval`          | Golden questions through the real chat endpoint. Costs OpenAI calls; run it after changing the prompt, tools, retrieval or chunking |
+| `npm run eval:overview` | Golden overview facts against the stored overview (`-- --generate` regenerates it first)                                            |
+| `npx convex codegen`    | Regenerate `convex/_generated` after changing endpoint signatures (`npx convex dev` does it too)                                    |
+| `npx convex logs`       | Server logs, including `Effect.log*` output                                                                                         |
 
 `npm run check` must pass before a change is done. Never make it pass by weakening configuration
 (`@ts-ignore`, rule overrides, `any`); if a rule seems wrong, raise it. [AGENTS.md](../AGENTS.md) lists the
@@ -595,6 +596,15 @@ History is passed as plain text turns (`role` + `content`, already resolved to `
 from earlier turns are not replayed, so a follow-up question that needs a citation triggers fresh tool calls.
 That keeps each turn's verification honest.
 
+#### 6. The project overview
+
+When the last file of an upload finishes, `startWhenIngested` ([OverviewQueries.ts](../src/server/overview/OverviewQueries.ts))
+schedules one action per overview section. Each reads the pages `sectionSources` picks by document role
+([DocumentRoles.ts](../src/domain/DocumentRoles.ts)), asks the model for the section's Schema with
+`generateObject`, and keeps only facts whose quote `verifySource` finds on the cited page
+([Overview.ts](../src/domain/Overview.ts), [ADR 0016](adr/0016-project-overview-from-verified-extraction.md)).
+The Overview tab reads the result live and can regenerate a section.
+
 Which conversations a browser has had is kept in that browser only (`localStorage`, cleared when a new project
 is opened; [ADR 0012](adr/0012-conversations-without-sign-in.md)). There is no sign-in yet.
 
@@ -741,6 +751,10 @@ Unit tests prove the wiring; **evals** measure whether the answers are right
 The current baseline is 10/10 with a 100% page hit and fact recall; compare against the latest result noted in
 [PLAN.md](PLAN.md). Ten cases catch regressions but are a small sample. When you fix a wrong answer, add a case
 for it: question, expected file and page, short fact patterns (never quoted passages from the documents).
+
+The overview has its own golden facts ([evals/overview.ts](../evals/overview.ts)): `npm run eval:overview`
+scores the stored overview, `-- --generate` makes a fresh one first. Run it after changing the extraction
+prompts, the section sources or the verification.
 
 ---
 

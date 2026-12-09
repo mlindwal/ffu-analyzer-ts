@@ -1,12 +1,17 @@
 import { Effect, Schema, Stream } from 'effect'
 import { Subscription, UiSchema } from 'effect/ui'
 import { Html, HtmlSubscription } from 'effect/ui/html'
+import { makeTabs } from 'effect/ui/kit'
 import { PageRef } from '#domain/Citations'
 import { ChatPanel } from './chat/components/ChatPanel.ts'
 import { DocumentList } from './documents/components/DocumentList.ts'
 import { IngestStatus } from './ingest/components/IngestStatus.ts'
 import { NewProject } from './ingest/components/NewProject.ts'
+import { OverviewPanel } from './overview/components/OverviewPanel.ts'
 import { PdfViewer } from './viewer/components/PdfViewer.ts'
+
+export const MainTab = Schema.Literals(['overview', 'conversation'])
+export type MainTab = typeof MainTab.Type
 
 export const AppMessage = UiSchema.TaggedEnum({
   OpenedSource: { source: PageRef },
@@ -15,7 +20,12 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedViewport: { narrow: Schema.Boolean },
   ToggledSidebar: {},
   ClosedSidebar: {},
+  SelectedTab: { tab: MainTab },
 })
+
+const MainTabs = makeTabs({ value: MainTab })
+const TAB_LABEL: Record<MainTab, string> = { overview: 'Overview', conversation: 'Conversation' }
+const tabs = MainTab.literals.map((value) => ({ value, keepMounted: true }))
 
 const VIEWER_MOTION = '400 millis'
 
@@ -44,6 +54,32 @@ const sidebarClass = (sidebarOpen: boolean | null) => {
   return sidebarOpen ? 'sidebar-open' : 'sidebar-closed'
 }
 
+const mainTabs = (h: Html.H<typeof AppMessage.Type>, tab: MainTab) =>
+  MainTabs(h, {
+    props: { value: tab, tabs },
+    onEmit: { Selected: ({ value }) => AppMessage.SelectedTab({ tab: value }) },
+    view: (parts) =>
+      parts.root(h.div.class('main-tabs')).children(
+        parts
+          .list(h.div.class('tab-list').attr('aria-label', 'Project views'))
+          .children(
+            ...tabs.map(({ value }) =>
+              parts.tab({ element: h.button.key(value).class('tab'), value }).children(TAB_LABEL[value]),
+            ),
+          ),
+        parts.panel({ element: h.div.key('overview').class('tab-panel'), value: 'overview' })?.children(
+          OverviewPanel(h, {
+            onEmit: { OpenedSource: ({ source }) => AppMessage.OpenedSource({ source }) },
+          }),
+        ),
+        parts.panel({ element: h.div.key('conversation').class('tab-panel'), value: 'conversation' })?.children(
+          ChatPanel(h, {
+            onEmit: { OpenedCitation: ({ source }) => AppMessage.OpenedSource({ source }) },
+          }),
+        ),
+      ),
+  })
+
 export const App = Html.component({
   name: 'App',
   model: Schema.Struct({
@@ -51,10 +87,11 @@ export const App = Html.component({
     closing: Schema.Boolean,
     narrow: Schema.Boolean,
     sidebarOpen: Schema.NullOr(Schema.Boolean),
+    tab: MainTab,
   }),
   message: AppMessage,
 }).make({
-  init: () => ({ viewing: null, closing: false, narrow: false, sidebarOpen: null }),
+  init: () => ({ viewing: null, closing: false, narrow: false, sidebarOpen: null, tab: 'conversation' as const }),
   update: {
     OpenedSource: ($, { source }) =>
       $.evolve({
@@ -67,6 +104,7 @@ export const App = Html.component({
     ChangedViewport: ($, { narrow }) => (narrow === $.model.narrow ? $.model : $.evolve({ narrow, sidebarOpen: null })),
     ToggledSidebar: ($) => $.evolve({ sidebarOpen: (open) => !(open ?? !$.model.narrow) }),
     ClosedSidebar: ($) => $.evolve({ sidebarOpen: false }),
+    SelectedTab: ($, { tab }) => $.evolve({ tab }),
   },
   subscriptions: ({ model }) => [
     HtmlSubscription.onMediaQuery(NARROW_VIEWPORT, (narrow) => AppMessage.ChangedViewport({ narrow })),
@@ -126,9 +164,7 @@ export const App = Html.component({
         model.narrow &&
           model.sidebarOpen === true &&
           h.div.class('backdrop').attr('aria-hidden', 'true').on('click', AppMessage.ClosedSidebar()),
-        h.main
-          .prop('inert', model.narrow && model.viewing !== null && !model.closing)
-          .children(ChatPanel(h, { onEmit: { OpenedCitation: ({ source }) => AppMessage.OpenedSource({ source }) } })),
+        h.main.prop('inert', model.narrow && model.viewing !== null && !model.closing).children(mainTabs(h, model.tab)),
         h.div.class('viewer-slot').children(
           model.viewing !== null &&
             PdfViewer(h, {

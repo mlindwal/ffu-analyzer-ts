@@ -16,6 +16,11 @@ backend on Convex (EU), frontend on Cloudflare.
 - **Answers that stream.** While the agent works you see what it does ("Searching for “viten”", "Reading
   AF Del 2, pages 4–5"), then the answer as it is written, its chips verified as they appear. The draft
   lives in the database, so a reload mid-answer loses nothing.
+- **A project overview, generated when the upload finishes.** The project and its sites (work area,
+  deposits, access roads), client, contract and payment form, and a timeline of bid, contract and
+  deliverable deadlines. Documents are given a role from their filename, and each section reads only the
+  ones it needs (the AF and change memos). Every fact quotes its page; the server checks the quote is
+  really there and drops facts that fail, so each chip opens the page that states it.
 - **Retrieval that suits tender documents.** Text is extracted per page and chunked within pages. Search
   fuses embedding similarity with full-text search (reciprocal rank fusion), so both paraphrases and exact
   terms (AMA codes, "sysselsättningskrav") are found. Reading is bounded (≤ 6 pages per call), so large
@@ -57,8 +62,8 @@ The code is built for fast, safe change, by people and by AI agents:
   the median ~10 s).
 - **More evals and an LLM judge** for open questions such as summaries and comparisons, and running evals
   in CI against a staging deployment.
-- **Structured extraction**: deadlines, penalties, requirements and quantities as a reviewable checklist
-  per FFU, each item with its citation.
+- **More overview sections**: quantities and building material per discipline from the mängdbeskrivningar,
+  penalties (viten) and qualification requirements, each through the same quote-checked extraction.
 - **Proper project management**: several projects side by side, sharing a project with colleagues, and
   adding or removing files over time instead of replacing everything. A changed file set can invalidate
   earlier answers, so the app should re-check conclusions drawn under the old documents and flag the

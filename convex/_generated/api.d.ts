@@ -12,6 +12,8 @@ import type * as chat from "../chat.js";
 import type * as documents from "../documents.js";
 import type * as ingest from "../ingest.js";
 import type * as ingestJobs from "../ingestJobs.js";
+import type * as overview from "../overview.js";
+import type * as overviewActions from "../overviewActions.js";
 import type * as threads from "../threads.js";
 import type * as validators from "../validators.js";
 
@@ -26,6 +28,8 @@ declare const fullApi: ApiFromModules<{
   documents: typeof documents;
   ingest: typeof ingest;
   ingestJobs: typeof ingestJobs;
+  overview: typeof overview;
+  overviewActions: typeof overviewActions;
   threads: typeof threads;
   validators: typeof validators;
 }>;

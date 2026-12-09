@@ -5,6 +5,7 @@ import type { Id } from '../../../convex/_generated/dataModel.js'
 import { deleteDrafts } from '../chat/ThreadQueries.ts'
 import { MutationCtx, QueryCtx } from '../convex/ConvexCtx.ts'
 import { currentJob, DELETE_BATCH, deleteDocumentBatch } from '../documents/DocumentQueries.ts'
+import { deleteOverview, startWhenIngested } from '../overview/OverviewQueries.ts'
 
 export const startJob = Effect.fn('IngestQueries.startJob')(function* (
   files: ReadonlyArray<{ readonly filename: string; readonly upload: Id<'_storage'> }>,
@@ -48,10 +49,12 @@ export const setFileStatus = Effect.fn('IngestQueries.setFileStatus')(function* 
     readonly error: string | null
     readonly documentId: Id<'documents'> | null
   },
-) {
+): Effect.fn.Return<void, never, MutationCtx> {
   const ctx = yield* MutationCtx
   const file = yield* Effect.promise(() => ctx.db.get(fileId))
-  if (file !== null) yield* Effect.promise(() => ctx.db.patch(fileId, patch))
+  if (file === null) return
+  yield* Effect.promise(() => ctx.db.patch(fileId, patch))
+  if (patch.status === 'done' || patch.status === 'failed') yield* startWhenIngested(ctx, file.jobId)
 })
 
 export const progress: Effect.Effect<IngestProgress | null, never, QueryCtx> = Effect.gen(function* () {
@@ -116,6 +119,8 @@ export const cleanupStaleBatch: Effect.Effect<boolean, never, MutationCtx> = Eff
     }
     return true
   }
+
+  if (yield* deleteOverview(ctx, stale._id)) return true
 
   const files = yield* Effect.promise(() =>
     ctx.db

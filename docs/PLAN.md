@@ -58,6 +58,14 @@ The chat agent still reads whole documents (`read_document`); retrieval over `ch
       verified chips, through a draft row the thread query carries (ADR 0015)
       Evals after the change: 9/10 at first; the miss was a correct answer the fact pattern didn't accept
       ("0,5 och 2,5"), so the pattern now does. 10/10, answers in 7–12.5 s as before.
+- [x] Project overview (ADR 0016): documents get a role from their filename; a project-and-sites section and a
+      timeline section, each one structured-output call over the AF and change memos, every fact quoted and
+      checked against its page; generated when an upload finishes, regenerated per section from the Overview tab.
+      `npm run eval:overview`: 11/11 golden facts (client, contract and payment form, main and both deposit
+      sites, bid validity, start, completion, warranty, questions deadline), twice; one unquotable project fact
+      dropped per run. A first prompt listed 30 timeline items, half of them routines (meeting cadence, working
+      hours); it now asks for the key kinds once each plus at most 8 deliverables.
+- [ ] Overview: quantities and building material by discipline (10.x), penalties and requirements
 
 Verified on the real FFU: answers cite AF, 13.7 and the KFU memos per page; asked whether 10.1's
 excavation quantities changed, the agent compared old and revised pages and the change memo.

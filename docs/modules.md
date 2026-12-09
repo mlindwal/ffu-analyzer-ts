@@ -84,6 +84,28 @@ The conversations this browser has had about the current project ([ADR 0012](adr
 - `savedFor`: what is saved for a job; nothing if the history belongs to another project.
 - `applyHistoryChange`: the only way the history changes.
 
+### `src/domain/DocumentRoles.ts`
+
+What each document is for, from its parsed filename ([ADR 0016](adr/0016-project-overview-from-verified-extraction.md)).
+
+- `documentRole`: change memos by kind; the AF, quantity lists, drawing lists and deviations by title (so it does not
+  depend on a numbering scheme); any other numbered document is an appendix.
+- `sectionSources`: the page ranges an overview section reads. Only current documents with pages; the AF and change
+  memos in full for both sections, the first page of every other document for the project section.
+
+### `src/domain/Overview.ts`
+
+The overview's facts and their checks.
+
+- `ProjectFacts`, `TimelineFacts`: the Schemas the model fills, and how they are stored. Every fact has a `Source`
+  with a verbatim `quote`.
+- `verifySource` keeps a source only when its quote (at least `MIN_QUOTE_LENGTH` characters) is on the cited page;
+  whitespace, case, quote marks and dash styles do not matter. It replaces the filename with the store's.
+- `verifyProject`, `verifyTimeline` drop unverified facts and count them; `verifyTimeline` also blanks a date that
+  is not `YYYY-MM` or `YYYY-MM-DD` and orders milestones by kind (`orderMilestones`).
+- `milestonesByPhase` groups kinds into tender, contract and deliverables for the view.
+- `OverviewView`: what the browser reads, one state per section; `missing` means never requested.
+
 ### `src/domain/Errors.ts`
 
 Errors that cross the Convex boundary ([ADR 0004](adr/0004-typed-errors-across-boundary.md)). `AppError` is the union;
@@ -161,6 +183,8 @@ The database side of ingest jobs ([ADR 0005](adr/0005-job-scoped-data.md)).
 - `cleanupStale` deletes one batch and reschedules itself while `cleanupStaleBatch` reports more. A batch deletes from
   the oldest non-current job, in order: one document's rows, then a thread's messages and the thread, then files and
   their uploads (a file still queued never reached its action's cleanup, so its upload is still stored), then the job.
+  Overview sections go first.
+- `setFileStatus` calls `startWhenIngested` when a file finishes, which starts the overview once.
 
 ### `src/server/ingest/PdfText.ts`
 
@@ -241,6 +265,35 @@ it is gone for the user and the stale-data cleanup deletes it
 - `saveDraft` keeps one draft per thread; `addMessage` and `deleteMessage` delete it in the same mutation, and
   `deleteDrafts` is shared with the stale-data cleanup.
 
+### `src/server/overview/OverviewExtractor.ts`
+
+One `generateObject` call per section over the section's pages (`pagesPrompt` tags each page with its document id
+and page number, which the model must cite). The rules every section shares are in `SOURCE_RULES`.
+
+### `src/server/overview/Overview.ts`
+
+`generate` runs one section: it claims the run (`OverviewSections.begin`; false means superseded, so it stops), reads
+the section's pages, extracts, verifies, and stores the facts or a readable failure. Pages are read
+`PAGE_READ_CONCURRENCY` documents at a time.
+
+### `src/server/overview/OverviewSections.ts`
+
+The action side of the section rows. `layerMemory` records calls in `OverviewSectionsMemory`; its `current` option
+decides what `begin` returns.
+
+### `src/server/overview/OverviewQueries.ts`
+
+The database side of the overview ([ADR 0016](adr/0016-project-overview-from-verified-extraction.md)).
+
+- `requestSections` queues sections for a job, bumping each row's `run`, and schedules one action per section.
+  `generateOverview` does it for the current job (all sections when given none).
+- `startWhenIngested` requests every section once all of a current job's files have finished, at least one of them
+  processed, and only if the job has no overview yet.
+- `beginSection` marks a queued run running and returns false for a superseded run or job; `finishSection` ignores
+  a superseded run.
+- `getOverview` decodes stored content through the Schemas; content that no longer decodes shows as no facts.
+- `deleteOverview` is the cleanup's first step for a stale job.
+
 ## Convex (`convex/`)
 
 ### `convex/schema.ts`
@@ -253,6 +306,7 @@ it is gone for the user and the stale-data cleanup deletes it
   filtered by `jobId`.
 - `threads`, `messages`: conversations about one job's documents, removed with the job.
 - `drafts`: the answer being written in a thread, at most one; deleted when the answer is stored or fails.
+- `overviewSections`: one row per job and overview section with its status, `run` and JSON content.
 - `ingestJobs`: one upload of an FFU; the newest is current. `ingestFiles`: one row per uploaded file with its status.
 
 ### `convex/validators.ts`
@@ -280,6 +334,15 @@ thread's live query (`convex/threads.ts`).
 
 `start` creates a thread for the current documents and returns its id. `get` returns a thread's messages and draft,
 or null when the thread is gone. `saveDraft` is internal.
+
+### `convex/overview.ts`
+
+`get` returns the current job's overview. `generate` (re)generates the given sections, all when empty.
+`beginSection` and `finishSection` are internal.
+
+### `convex/overviewActions.ts`
+
+`generateSection` runs one section; scheduled by `src/server/overview/OverviewQueries.ts`.
 
 ## Browser (`src/web`)
 
@@ -413,6 +476,24 @@ The layout and the state shared between panels: which page the viewer shows and 
   of sidebar and viewer is on top.
 - Whatever is out of view or covered is `inert`, so it also leaves the tab order.
 
+- `MainTabs`: Overview and Conversation over the main area, both kept mounted, so a conversation keeps its state
+  while the overview is shown.
+
+### `src/web/overview/components/OverviewPanel.ts`
+
+The overview tab: one card per section with its status, a regenerate button, and the facts. A project without an
+overview gets one Generate button. `GenerateOverview` calls `overview:generate`. Source chips emit `OpenedSource`,
+which `src/web/App.ts` maps to the viewer.
+
+### `src/web/overview/components/OverviewView.ts`
+
+`projectView` and `timelineView` render verified facts. `sourceChip` shows the document's code and page and puts
+the quote in its tooltip.
+
+### `src/web/queries/LiveOverview.ts`
+
+The current job's overview (`overview:get`), live.
+
 ### `src/web/viewer/components/PdfViewer.ts`
 
 Shows one page of a document. Wide screens use the browser's own PDF viewer (`#page=`, with its search and zoom).
@@ -470,6 +551,15 @@ documents say around it is fine. Filenames are compared in NFC (`contains`).
 Runs the cases through the real `chat:ask` endpoint and prints a scorecard; costs OpenAI calls, so it is not part of
 `npm run check`. `npm run eval -- warranty turnover` runs only those cases. Results are discarded when a new ingest
 job replaced the documents during the run. The full report goes to `evals/results/`.
+
+### `evals/overview.ts`
+
+Golden overview facts: for each, where to look in the `OverviewView` (`candidates`), a pattern the value must match,
+and the file and pages the source must cite. `scoreOverview` passes a case when one candidate matches both.
+
+### `scripts/eval-overview.ts`
+
+`npm run eval:overview` scores the deployment's stored overview; `-- --generate` regenerates it first and waits.
 
 ### `scripts/seed.ts`
 

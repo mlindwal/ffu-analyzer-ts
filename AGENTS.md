@@ -167,6 +167,7 @@ Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_compositi
   `PdfText.layerTest` (pages split on `\f`), `Embeddings.layerTest()` (bag-of-words vectors),
   `Retriever.layerMemory` (word overlap over `DocumentStore.layerMemory`), `ChatThreads.layerMemory`,
   `ScriptedLanguageModel.layer([...turns])` (records prompts in `ScriptedPrompts`),
+  `OverviewSections.layerMemory({ current })` (+ `OverviewSectionsMemory`),
   `Convex.layerTest({ 'chat:ask': … })` and `ConversationHistory.layerMemory` for the browser. Retries and backoff: fork, then `TestClock.adjust`.
 - Compare failures with `Effect.flip` + `deepStrictEqual`, not whole `Exit`s (those carry stack annotations).
 - Domain logic gets table tests on **real FFU filenames/text** plus a property test where it makes sense.
@@ -174,6 +175,7 @@ Read `node_modules/effect/ai-docs/src/90_ui/01_basics/LLMS.md` and `02_compositi
 
 ## Evals
 
+After changing the overview's prompts, sources or verification, run `npm run eval:overview`.
 After changing the prompt, tools, retrieval or chunking, run `npm run eval` (needs a seeded deployment,
 costs OpenAI calls) and compare with the last result in `docs/PLAN.md`. Add a case to `evals/cases.ts` for
 every wrong answer you fix: question, expected file + page, short fact patterns.

@@ -24,7 +24,7 @@ export const ingestFileStatus = v.union(
   v.literal('failed'),
 )
 
-export const overviewSection = v.union(v.literal('project'), v.literal('timeline'))
+export const overviewSection = v.union(v.literal('project'), v.literal('timeline'), v.literal('quantities'))
 
 export const overviewStatus = v.union(v.literal('queued'), v.literal('running'), v.literal('done'), v.literal('failed'))
 

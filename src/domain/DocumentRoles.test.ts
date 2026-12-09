@@ -33,7 +33,7 @@ const documents = [
   summary('13.4 Tom bilaga.pdf', 0),
 ]
 
-const ranges = (section: 'project' | 'timeline') =>
+const ranges = (section: 'project' | 'timeline' | 'quantities') =>
   sectionSources(section, documents).map(({ document, first, last }) => [document.filename, first, last])
 
 describe('documentRole', () => {
@@ -56,6 +56,12 @@ describe('sectionSources', () => {
       ['KFU 2 Ändrings PM 2025-05-21.pdf', 1, 1],
       ['10.1 - Ej prissatt mängdbeskrivning Mark och VA rev. 2025-05-13.pdf', 1, 1],
       ['13.5 Upplag Myrebobacken.pdf', 1, 1],
+    ])
+  })
+
+  it('reads the current quantity lists in full for the quantities, and nothing else', () => {
+    assert.deepStrictEqual(ranges('quantities'), [
+      ['10.1 - Ej prissatt mängdbeskrivning Mark och VA rev. 2025-05-13.pdf', 1, 127],
     ])
   })
 })

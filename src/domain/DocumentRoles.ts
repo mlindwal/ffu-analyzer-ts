@@ -27,7 +27,7 @@ export const documentRole = (ref: Pick<FfuDocumentRef, 'kind' | 'code' | 'title'
   return ref.code === null ? 'other' : 'appendix'
 }
 
-export const OverviewSection = Schema.Literals(['project', 'timeline'])
+export const OverviewSection = Schema.Literals(['project', 'timeline', 'quantities'])
 export type OverviewSection = typeof OverviewSection.Type
 
 export interface SourcePages {
@@ -39,9 +39,14 @@ export interface SourcePages {
 const READ_IN_FULL: Record<OverviewSection, ReadonlyArray<DocumentRole>> = {
   project: ['administrative', 'changeMemo'],
   timeline: ['administrative', 'changeMemo'],
+  quantities: ['quantities'],
 }
 
-const FIRST_PAGE_OF_OTHERS: Record<OverviewSection, boolean> = { project: true, timeline: false }
+const FIRST_PAGE_OF_OTHERS: Record<OverviewSection, boolean> = {
+  project: true,
+  timeline: false,
+  quantities: false,
+}
 
 export const sectionSources = (
   section: OverviewSection,

@@ -1,5 +1,5 @@
 import type { Html } from 'effect/ui/html'
-import { parseFilename } from '#domain/FfuDocument'
+import type { PageRef } from '#domain/Citations'
 import {
   type Milestone,
   type MilestonePhase,
@@ -10,29 +10,20 @@ import {
   type Source,
   type SourcedValue,
 } from '#domain/Overview'
+import { pageChip } from '../../kit/pageChip.ts'
 import { OverviewMessage } from './OverviewMessage.ts'
 
 type H = Html.H<OverviewMessage>
 
-const shortName = (filename: string) => {
-  const ref = parseFilename(filename)
-  if (ref.kind === 'changeMemo') return ref.code === null ? ref.title : `KFU ${ref.code}`
-  return ref.code ?? ref.title
-}
+const openSource = (source: PageRef) => OverviewMessage.ClickedSource({ source })
 
 export const sourceChip = (h: H, source: Source) =>
-  h.button
-    .attr('type', 'button')
-    .class('fact-source')
-    .attr('title', `${source.filename}, page ${source.page}: “${source.quote}”`)
-    .attr('aria-label', `Open ${source.filename} at page ${source.page}`)
-    .on(
-      'click',
-      OverviewMessage.ClickedSource({
-        source: { documentId: source.documentId, filename: source.filename, page: source.page },
-      }),
-    )
-    .children(`${shortName(source.filename)} · p. ${source.page}`)
+  pageChip(
+    h,
+    { documentId: source.documentId, filename: source.filename, page: source.page },
+    `${source.filename}, page ${source.page}: “${source.quote}”`,
+    openSource,
+  )
 
 const PROJECT_FIELDS: ReadonlyArray<readonly [string, keyof Omit<ProjectFacts, 'sites'>]> = [
   ['Project', 'projectName'],

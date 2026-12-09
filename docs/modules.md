@@ -91,7 +91,27 @@ What each document is for, from its parsed filename ([ADR 0016](adr/0016-project
 - `documentRole`: change memos by kind; the AF, quantity lists, drawing lists and deviations by title (so it does not
   depend on a numbering scheme); any other numbered document is an appendix.
 - `sectionSources`: the page ranges an overview section reads. Only current documents with pages; the AF and change
-  memos in full for both sections, the first page of every other document for the project section.
+  memos in full for both sections, the first page of every other document for the project section; the quantity
+  lists in full for the quantities.
+
+### `src/domain/QuantityItems.ts`
+
+The parser for quantity lists ([ADR 0017](adr/0017-quantities-parsed-grouped-by-the-model-counted-by-code.md)).
+
+- `parseQuantityPages`: a line ending in a `QuantityUnit` and an amount (after an optional R/O column, before an
+  optional price) is an item of the nearest AMA code heading above it; a code alone on its line takes its title from
+  the next line. A label in quotes that wraps is joined to the line that carries the quantity.
+- Discipline headings are a single chapter letter with an uppercase title, on its line or the next; titles that wrap
+  are joined, and a line ending in a hyphen or comma always continues.
+- `parseAmount` reads space-grouped thousands and decimal commas.
+
+### `src/domain/Quantities.ts`
+
+- `groupDisciplines` splits items by the chapter headings the document prints, else keeps the whole document as one
+  discipline titled by `listTitle`. Item ids run across documents and are what the model refers to.
+- `applyGrouping` turns the model's `MaterialGrouping` into materials: unknown or reused ids are dropped and counted,
+  empty materials disappear, and `totalsOf` adds up each material's items per unit.
+- `ungroupedItems`: items in no material, listed apart in the view.
 
 ### `src/domain/Overview.ts`
 
@@ -99,8 +119,9 @@ The overview's facts and their checks.
 
 - `ProjectFacts`, `TimelineFacts`: the Schemas the model fills, and how they are stored. Every fact has a `Source`
   with a verbatim `quote`.
-- `verifySource` keeps a source only when its quote (at least `MIN_QUOTE_LENGTH` characters) is on the cited page;
-  whitespace, case, quote marks and dash styles do not matter. It replaces the filename with the store's.
+- `verifySource` keeps a source only when its quote (at least `MIN_QUOTE_LENGTH` characters) is on the cited page or
+  in its document's filename (a drawing's text is often only labels); whitespace, case, quote marks and dash styles
+  do not matter. It replaces the filename with the store's.
 - `verifyProject`, `verifyTimeline` drop unverified facts and count them; `verifyTimeline` also blanks a date that
   is not `YYYY-MM` or `YYYY-MM-DD` and orders milestones by kind (`orderMilestones`).
 - `milestonesByPhase` groups kinds into tender, contract and deliverables for the view.
@@ -268,7 +289,13 @@ it is gone for the user and the stale-data cleanup deletes it
 ### `src/server/overview/OverviewExtractor.ts`
 
 One `generateObject` call per section over the section's pages (`pagesPrompt` tags each page with its document id
-and page number, which the model must cite). The rules every section shares are in `SOURCE_RULES`.
+and page number, which the model must cite). The rules the reading sections share are in `SOURCE_RULES`.
+`materials` instead gets one discipline's parsed items and returns item ids per material (`MATERIALS_TASK`).
+
+### `src/server/overview/QuantityOverview.ts`
+
+`quantityOverview` parses each quantity list, groups disciplines, and asks for each discipline's materials,
+`GROUPING_CONCURRENCY` at a time. Any failed call fails the section.
 
 ### `src/server/overview/Overview.ts`
 
@@ -476,19 +503,51 @@ The layout and the state shared between panels: which page the viewer shows and 
   of sidebar and viewer is on top.
 - Whatever is out of view or covered is `inert`, so it also leaves the tab order.
 
-- `MainTabs`: Overview (the default) and Conversation over the main area, both kept mounted, so a conversation keeps its state
-  while the overview is shown.
+- `MainTabs`: Overview (the default), Quantities and Conversation over the main area, all kept mounted, so a
+  conversation keeps its state while another tab is shown.
+- `OpenedQuantities` switches to Quantities and sets `focus`, the discipline to scroll to; its `seq` grows on every
+  request, so asking for the same discipline again scrolls again.
 
 ### `src/web/overview/components/OverviewPanel.ts`
 
 The overview tab: one card per section with its status, a regenerate button, and the facts. A project without an
 overview gets one Generate button. `GenerateOverview` calls `overview:generate`. Source chips emit `OpenedSource`,
-which `src/web/App.ts` maps to the viewer.
+which `src/web/App.ts` maps to the viewer. The quantities card is only a summary (`quantitiesSummary` in
+`QuantitiesSummary.ts`): each discipline with its counts, linking to the Quantities tab (`OpenedQuantities`).
 
 ### `src/web/overview/components/OverviewView.ts`
 
 `projectView` and `timelineView` render verified facts. `sourceChip` shows the document's code and page and puts
 the quote in its tooltip.
+
+### `src/web/kit/pageChip.ts`
+
+`pageChip`: a chip with the document's short name (`shortName`) and page that sends the caller's message for that
+page; overview sources and quantity items share it.
+
+### `src/web/quantities/components/QuantitiesPanel.ts`
+
+The Quantities tab ([ADR 0017](adr/0017-quantities-parsed-grouped-by-the-model-counted-by-code.md)): the
+quantities section in full, with its status and `RegenerateQuantities`, which regenerates only that section.
+
+### `src/web/quantities/balanceColumns.ts`
+
+`balanceColumns` puts each card in the column that is shorter so far, then swaps the columns if the right came out
+longer, so the left is never the shorter. Each card keeps its index: on a narrow screen the columns dissolve
+(`display: contents`) and the cards' CSS order, which the view sets from that index, restores reading order. CSS columns could not do this: cards may
+not break, and they filled the right column 1100px past the left.
+
+### `src/web/quantities/ScrollToDiscipline.ts`
+
+`ScrollToDiscipline` scrolls the panel to the discipline in `DisciplineFocus` when mounted and whenever the focus
+changes. It waits a tick so the tab's content is laid out first.
+
+### `src/web/quantities/components/QuantitiesView.ts`
+
+Disciplines under their document, each with its materials (`formatQuantity` in Swedish number format, with English
+unit labels) and, in a `details`, the items behind a material, each with its page. Items in no material are listed
+apart (`other-items`). `estimatedHeight` guesses a card's height from its materials for `balanceColumns`; the
+items are folded away, so materials decide it.
 
 ### `src/web/queries/LiveOverview.ts`
 
@@ -533,7 +592,8 @@ project and status, document list, chat, answers, PDF viewer.
 - Long filenames and URLs wrap instead of widening the chat; turns keep their full height and the list scrolls.
 - The overview lays out by its own width (container `overview`), not the viewport's: its two sections sit side by
   side from 920px, the timeline the narrower, so opening a document returns it to one column; below 440px labels and dates stack above their
-  values.
+  values. The quantities summary spans both columns. The Quantities tab has its own container (`quantities`):
+  discipline cards in two balanced columns from 920px.
 
 ## Evals and scripts
 
@@ -559,6 +619,8 @@ job replaced the documents during the run. The full report goes to `evals/result
 
 Golden overview facts: for each, where to look in the `OverviewView` (`candidates`), a pattern the value must match,
 and the file and pages the source must cite. `scoreOverview` passes a case when one candidate matches both.
+Quantity cases count parsed items per document (`itemCount`), or add up one unit over every material whose name
+matches (`materialSum`), since the model may split a material by product.
 
 ### `scripts/eval-overview.ts`
 

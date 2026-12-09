@@ -11,6 +11,7 @@ import { describeFailure } from '../../kit/describeFailure.ts'
 import { LiveOverview } from '../../queries/LiveOverview.ts'
 import { OverviewEvent, OverviewMessage } from './OverviewMessage.ts'
 import { projectView, timelineView } from './OverviewView.ts'
+import { quantitiesSummary } from './QuantitiesSummary.ts'
 
 export class GenerateOverview extends Command.Service<GenerateOverview>()(
   'ffu-analyzer-ts/web/overview/components/GenerateOverview',
@@ -32,19 +33,35 @@ export class GenerateOverview extends Command.Service<GenerateOverview>()(
 
 type H = Html.H<OverviewMessage>
 
-const SECTION_TITLE: Record<OverviewSection, string> = { project: 'Project and sites', timeline: 'Timeline' }
+const SECTION_TITLE: Record<OverviewSection, string> = {
+  project: 'Project and sites',
+  timeline: 'Timeline',
+  quantities: 'Quantities and materials',
+}
 const SECTION_READS: Record<OverviewSection, string> = {
   project: 'Reading the AF, the change memos and the first page of every document…',
   timeline: 'Reading the AF and the change memos…',
+  quantities: 'Reading the quantity lists and grouping their items into materials…',
 }
 
-const droppedNote = (h: H, dropped: number) =>
-  dropped > 0 &&
-  h.p
-    .class('note')
-    .children(
-      `${dropped} ${dropped === 1 ? 'fact was' : 'facts were'} left out: the quote given for ${dropped === 1 ? 'it' : 'them'} is not on the cited page.`,
-    )
+const droppedText = (section: OverviewSection, dropped: number) =>
+  section === 'quantities'
+    ? `${dropped} item ${dropped === 1 ? 'reference was' : 'references were'} ignored: not an item of that discipline, or already counted.`
+    : `${dropped} ${dropped === 1 ? 'fact was' : 'facts were'} left out: the quote given for ${dropped === 1 ? 'it' : 'them'} is not on the cited page.`
+
+const droppedNote = (h: H, section: OverviewSection, dropped: number) =>
+  dropped > 0 && h.p.class('note').children(droppedText(section, dropped))
+
+const doneBody = (h: H, view: OverviewView, section: OverviewSection) => {
+  switch (section) {
+    case 'project':
+      return view.project.facts && projectView(h, view.project.facts)
+    case 'timeline':
+      return view.timeline.facts && timelineView(h, view.timeline.facts.milestones)
+    case 'quantities':
+      return view.quantities.facts && quantitiesSummary(h, view.quantities.facts)
+  }
+}
 
 const sectionBody = (h: H, view: OverviewView, section: OverviewSection) => {
   const state = view[section]
@@ -60,8 +77,7 @@ const sectionBody = (h: H, view: OverviewView, section: OverviewSection) => {
         .attr('role', 'alert')
         .children(state.error ?? 'The section could not be generated.')
     case 'done':
-      if (section === 'project') return view.project.facts && projectView(h, view.project.facts)
-      return view.timeline.facts && timelineView(h, view.timeline.facts.milestones)
+      return doneBody(h, view, section)
   }
 }
 
@@ -73,7 +89,7 @@ const sectionCard = (h: H, view: OverviewView, section: OverviewSection, request
   const working = isWorking(view, section)
   return h.section
     .key(section)
-    .class('overview-section')
+    .class('overview-section', `overview-${section}`)
     .attr('aria-busy', working ? 'true' : 'false')
     .attr('aria-labelledby', `overview-${section}`)
     .children(
@@ -88,7 +104,7 @@ const sectionCard = (h: H, view: OverviewView, section: OverviewSection, request
             .children(state.status === 'failed' ? 'Try again' : 'Regenerate'),
       ),
       sectionBody(h, view, section),
-      state.status === 'done' && droppedNote(h, state.dropped),
+      state.status === 'done' && droppedNote(h, section, state.dropped),
     )
 }
 
@@ -100,7 +116,9 @@ const overviewBody = (h: H, view: OverviewView | null, requesting: boolean) => {
   return h.div.class('overview-sections').children(
     missing &&
       h.div.class('overview-start').children(
-        h.p.children('This project has no overview yet. It takes about a minute and reads the AF and change memos.'),
+        h.p.children(
+          'This project has no overview yet. It takes about a minute and reads the AF, the change memos and the quantity lists.',
+        ),
         h.button
           .attr('type', 'button')
           .class('primary')
@@ -122,6 +140,7 @@ export const OverviewPanelNoDeps = Html.component({
   init: () => ({ requesting: false, error: null }),
   update: {
     ClickedSource: ($, { source }) => $.emit(OverviewEvent.OpenedSource({ source })),
+    ClickedQuantities: ($, { key }) => $.emit(OverviewEvent.OpenedQuantities({ key })),
     ClickedGenerate: ($, { sections }) =>
       $.evolve({ requesting: true, error: null }).run(GenerateOverview.make({ sections })),
     SucceededGenerate: ($) => $.evolve({ requesting: false }),

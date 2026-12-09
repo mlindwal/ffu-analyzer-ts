@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from 'effect'
 import { OverviewSection } from '#domain/DocumentRoles'
 import { NoDocuments } from '#domain/Errors'
 import { type OverviewView, ProjectFacts, TimelineFacts } from '#domain/Overview'
+import { QuantityFacts } from '#domain/Quantities'
 import { internal } from '../../../convex/_generated/api.js'
 import type { Doc, Id } from '../../../convex/_generated/dataModel.js'
 import type { MutationCtx as ConvexMutationCtx, QueryCtx as ConvexQueryCtx } from '../../../convex/_generated/server.js'
@@ -112,6 +113,7 @@ export const finishSection = Effect.fn('OverviewQueries.finishSection')(function
 
 const decodeProject = Schema.decodeUnknownOption(Schema.fromJsonString(ProjectFacts))
 const decodeTimeline = Schema.decodeUnknownOption(Schema.fromJsonString(TimelineFacts))
+const decodeQuantities = Schema.decodeUnknownOption(Schema.fromJsonString(QuantityFacts))
 
 const stateOf = <A>(row: Row | undefined, decode: (content: string) => Option.Option<A>) =>
   row === undefined
@@ -133,6 +135,7 @@ export const getOverview: Effect.Effect<OverviewView | null, never, QueryCtx> = 
     jobId: job._id,
     project: stateOf(row('project'), decodeProject),
     timeline: stateOf(row('timeline'), decodeTimeline),
+    quantities: stateOf(row('quantities'), decodeQuantities),
   }
 })
 

@@ -1383,14 +1383,23 @@ button.fact-source:hover {
     max-width: none;
   }
 
-  .overview-section:first-child {
+  .overview-project {
     padding-right: 28px;
   }
 
-  .overview-section + .overview-section {
+  .overview-section.overview-timeline {
     padding: 0 0 0 28px;
     border-top: none;
     border-left: 1px solid var(--border);
+  }
+
+  .overview-quantities {
+    grid-column: 1 / -1;
+    margin-top: 24px;
+  }
+
+  .summary-documents {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1405,5 +1414,226 @@ button.fact-source:hover {
 @media (prefers-reduced-motion: reduce) {
   .status.working::before {
     animation: none;
+  }
+}
+
+.quantity-documents {
+  display: grid;
+  gap: 24px;
+}
+
+.quantity-document {
+  display: grid;
+  gap: 12px;
+}
+
+.quantities {
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+  container: quantities / inline-size;
+}
+
+.quantities-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quantities-header h1 {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.document-name {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+@container quantities (min-width: 920px) {
+  .quantities .disciplines {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .discipline-column {
+    display: grid;
+    gap: 16px;
+  }
+}
+
+@container quantities (max-width: 919.98px) {
+  .discipline-column {
+    display: contents;
+  }
+}
+
+.quantities-summary {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+.summary-documents {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+}
+
+.discipline-links {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.discipline-link {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+button.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 550;
+  text-align: left;
+}
+
+button.link:hover {
+  background: none;
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+
+.discipline-counts {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.disciplines {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+.discipline {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.discipline h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.discipline-heading {
+  margin-top: -6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.materials {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.material {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.material-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.material-name {
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.material-total {
+  flex: none;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.material-description {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+details.items > summary {
+  width: fit-content;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.quantity-items {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.quantity-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.item-code {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.item-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@container quantities (max-width: 440px) {
+  .quantity-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .item-code {
+    grid-column: 1 / -1;
+  }
+
+  .quantity-item button.fact-source {
+    grid-column: 2;
+    justify-self: end;
   }
 }

@@ -17,6 +17,7 @@ const viewWith = (milestones: ReadonlyArray<Milestone>): OverviewView => ({
   jobId: 'job',
   project: { status: 'missing', error: null, dropped: 0, facts: null },
   timeline: { status: 'done', error: null, dropped: 0, facts: { milestones } },
+  quantities: { status: 'missing', error: null, dropped: 0, facts: null },
 })
 
 const completionCase = overviewCases.find((c) => c.id === 'completion')

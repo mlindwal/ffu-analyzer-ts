@@ -1,5 +1,6 @@
 import { Schema } from 'effect'
 import { pageKey } from './Citations.ts'
+import { QuantityFacts } from './Quantities.ts'
 
 export const Source = Schema.Struct({
   documentId: Schema.String,
@@ -71,6 +72,7 @@ export const OverviewView = Schema.Struct({
   jobId: Schema.String,
   project: sectionState(ProjectFacts),
   timeline: sectionState(TimelineFacts),
+  quantities: sectionState(QuantityFacts),
 })
 export type OverviewView = typeof OverviewView.Type
 
@@ -93,8 +95,9 @@ const normalize = (text: string) =>
 export const verifySource = (source: Source, pages: ReadonlyMap<string, PageText>): Source | null => {
   const page = pages.get(pageKey(source.documentId, source.page))
   const quote = normalize(source.quote)
-  if (page === undefined || quote.length < MIN_QUOTE_LENGTH || !normalize(page.text).includes(quote)) return null
-  return { ...source, filename: page.filename }
+  if (page === undefined || quote.length < MIN_QUOTE_LENGTH) return null
+  const quotable = normalize(`${page.filename}\n${page.text}`)
+  return quotable.includes(quote) ? { ...source, filename: page.filename } : null
 }
 
 export interface Verified<A> {
@@ -183,16 +186,3 @@ export const milestonesByPhase = (
   MilestonePhase.literals
     .map((phase) => ({ phase, milestones: milestones.filter((m) => PHASE_OF[m.kind] === phase) }))
     .filter((group) => group.milestones.length > 0)
-
-export const factCount = (view: OverviewView): number =>
-  (view.timeline.facts?.milestones.length ?? 0) +
-  (view.project.facts === null
-    ? 0
-    : view.project.facts.sites.length +
-      [
-        view.project.facts.projectName,
-        view.project.facts.description,
-        view.project.facts.client,
-        view.project.facts.contractForm,
-        view.project.facts.paymentForm,
-      ].filter((value) => value !== null).length)

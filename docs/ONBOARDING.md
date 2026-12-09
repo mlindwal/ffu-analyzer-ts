@@ -605,6 +605,11 @@ schedules one action per overview section. Each reads the pages `sectionSources`
 ([Overview.ts](../src/domain/Overview.ts), [ADR 0016](adr/0016-project-overview-from-verified-extraction.md)).
 The Overview tab reads the result live and can regenerate a section.
 
+The quantities section works differently ([ADR 0017](adr/0017-quantities-parsed-grouped-by-the-model-counted-by-code.md)):
+[QuantityItems.ts](../src/domain/QuantityItems.ts) parses the quantity lists line by line, and the model only
+groups item ids into materials; [Quantities.ts](../src/domain/Quantities.ts) adds the quantities up. A model
+never writes a number there.
+
 Which conversations a browser has had is kept in that browser only (`localStorage`, cleared when a new project
 is opened; [ADR 0012](adr/0012-conversations-without-sign-in.md)). There is no sign-in yet.
 
